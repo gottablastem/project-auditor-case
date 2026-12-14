@@ -2,7 +2,7 @@
 
 Review budgets and compare forecasts with actual sales and costs in an offline desktop app. Trace a discrepancy to its inputs and assign a follow-up task.
 
-**Download:** [Debian 13 amd64](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project-auditor_3.0.2-1_amd64.deb) · [Python wheel](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project_auditor-3.0.2-py3-none-any.whl)<br>
+**Download:** [Windows x64](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/Project-Auditor-3.0.2-Windows-x64-Setup.exe) · [macOS 14+ (Apple silicon)](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/Project-Auditor-3.0.2-macOS-arm64.dmg) · [Debian 13 amd64](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project-auditor_3.0.2-1_amd64.deb) · [Python wheel](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project_auditor-3.0.2-py3-none-any.whl)<br>
 [Setup](#run-locally) · [Source](source/) · [User guide](GUIDE.md) · [Case study](docs/case_study.md)
 
 <picture>
@@ -82,7 +82,13 @@ The interface and reports support English and Russian. Settings cover light and 
 
 ## Run locally
 
-The [3.0.2 release](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.2) includes checksums for both downloads. Project reviews run offline. The standard setup downloads dependencies once.
+The [3.0.2 release](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.2) includes checksums for all four downloads. Project reviews run offline. The standard setup downloads dependencies once.
+
+### Windows and macOS
+
+These test installers require **64-bit CPython 3.12–3.14**: x64 for Windows or arm64 for macOS 14+ on Apple silicon. On first launch, select your Python interpreter and confirm the download of dependencies from PyPI.
+
+The Windows installer has no trusted publisher signature. Apple has not notarized the Mac app. See the [release notes](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.2) for installation steps.
 
 ### Debian 13 (amd64)
 
