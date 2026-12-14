@@ -1,0 +1,29 @@
+// APP_VERSION and APP_VERSION_TEXT come from the release project version.
+1 ICON "app.ico"
+1 24 "app.manifest"
+1 VERSIONINFO
+FILEVERSION APP_VERSION
+PRODUCTVERSION APP_VERSION
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0
+FILEOS 0x40004L
+FILETYPE 1
+FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Project Auditor\0"
+            VALUE "ProductName", "Project Auditor\0"
+            VALUE "InternalName", "ProjectAuditor\0"
+            VALUE "OriginalFilename", "ProjectAuditor.exe\0"
+            VALUE "FileVersion", APP_VERSION_TEXT
+            VALUE "ProductVersion", APP_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

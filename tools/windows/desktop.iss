@@ -19,7 +19,7 @@ UsePreviousLanguage=no
 ShowLanguageDialog=no
 AlwaysShowDirOnReadyPage=yes
 SetupIconFile=app.ico
-UninstallDisplayIcon={app}\Project Auditor.exe
+UninstallDisplayIcon={app}\ProjectAuditor.exe
 UninstallDisplayName=Project Auditor {#BuildVersion}
 OutputDir=result
 OutputBaseFilename={#OutputName}
@@ -58,14 +58,14 @@ Source: "{#WheelName}"; Flags: dontcopy
 Source: "{tmp}\payload\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; ExternalSize: 65536; Flags: external ignoreversion
 Source: "{tmp}\payload\licenses\*"; DestDir: "{app}\licenses"; ExternalSize: 10485760; Flags: external recursesubdirs ignoreversion
 Source: "{tmp}\payload\runtime\*"; DestDir: "{app}\runtime"; ExternalSize: 1073741824; Flags: external recursesubdirs ignoreversion
-Source: "Project Auditor.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "ProjectAuditor.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\Project Auditor"; Filename: "{app}\Project Auditor.exe"; WorkingDir: "{app}"; AppUserModelID: "ProjectAuditor.Desktop"
+Name: "{userprograms}\Project Auditor"; Filename: "{app}\ProjectAuditor.exe"; WorkingDir: "{app}"; AppUserModelID: "ProjectAuditor.Desktop"
 
 [Run]
-Filename: "{app}\Project Auditor.exe"; Description: "{cm:OpenApp}"; Flags: postinstall nowait skipifsilent unchecked
+Filename: "{app}\ProjectAuditor.exe"; Description: "{cm:OpenApp}"; Flags: postinstall nowait skipifsilent unchecked
 
 [Code]
 var

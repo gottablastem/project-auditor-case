@@ -8,9 +8,11 @@ installer/UI interactions and refuse to continue if it is still an administrator
 
 import hashlib
 import importlib.util
+import ipaddress
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -19,34 +21,45 @@ from contextlib import contextmanager
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VERSION = "3.0.4"
+VERSION = "3.0.5"
 INPUTS = {
-    "exercise_project.py": "e5532c27d371837046a8ee1510111fa2c442ac0ed3d7e9b756afd33d5d895df8",
-    "../check_installer.py": "b4121bab8a695937ba4c3faff8ebadaf428f20a65226b0db4247bc53ab3fd56d",
-    "setup.py": "07b8742082c997343697fe9b243815db66dd474ce2666b6148bc98747486b877",
-    "desktop.iss": "26830b65c21101ccd6f593a9bcd66396c915f21a92f1d20cda1781158b52ea68",
-    "launcher.cs": "0fe989b774483650746138a3637836d484f0390699f8a62d8944d5da73b314d9",
+    "exercise_project.py": "e1f0c6fbe23f6eb730792ec1c47bd60f52e50342243996e4c57d28c3d5b9b135",
+    "../check_installer.py": "130fcfe10c69f7ac84e1ea1c13055b3ad287de5ba3fca5f2bf70c36abc8ec8ec",
+    "setup.py": "bd34e4d15c3a3257c93161514eb7ba1733d27df28ae17b778a93c75863afb4c0",
+    "desktop.iss": "29597db440c018e6a987a54d7fc800578670697b5618539da2e06b33e723228a",
+    "exercise_performance.py": "a841d0706bfbab333e9a82acec0018378c8a6e9d5429291a50aacbbce66752e0",
     "bootstrap.cs": "08484b215eb557544406639288a9afbc65118e96e45eec8282487638741f438d",
-    "bundle.py": "14da5c0bc80a214a17ea59576ba8b3dd31c0333091043f2e647a9dbd67e9e804",
+    "host.c": "d0a0755ecec9597fd08c1edb07d1dc2c1a3abb97cb814f541a9117c12b6b3ab5",
+    "host.rc": "64fb2ead6d5df3a564b6a07049f835d302efc2923f69a1549ae9956aab1fff6c",
+    "host.py": "b65e05fce2c22bce6ace2094a19801b5fc2147229ffefa59905a8b28b865adfd",
+    "bundle.py": "d6b8e919a09a7101750d094fc86d0aab1cf3b29ccb5dbc6a51c4e4d159a57419",
     "windows-inputs.json": "a061b0907b262bc01f5f7aeea5ac9b1cd1a51d4c820aef569d1da01dadf7db72",
     "verify_runtime.py": "baf2c829f16a9a82cb01f8b2a51e5eea8954c7feeb216f660283a2fc836c8bf6",
-    "exercise.py": "40e9e81e0317390ee84609c42bad661111b489828cc98de43f12d9b035e39434",
+    "exercise.py": "4e8ae4dbe68a67ef42ceb46a05bb4a251ace1c1f466be3bd9e1bbec727e31280",
 }
 EVENTS = {
     "basic-user": "No admin rights or Python commands on PATH",
     "station-interactive": "Interactive station; native controls, no screenshots",
     "station-noninteractive": "Non-interactive station; controls only, no visible desktop evidence",
-    "ready": "Setup ready",
-    "declined": "No is default; declining returned to Ready with no package files or installation",
-    "consented": "Confirmed download notice in the real English wizard",
+    "protect-setup": "Blocked the temporary wizard before testing refusal",
+    "ready": "Installer ready with no downloads",
+    "declined": "No was the default; declining left no downloads or installation",
+    "approve-download": "Verified the second confirmation before allowing Setup network access",
+    "consented": "Accepted the official download notice in the English wizard",
     "installed": "Finish instructions, launch option, Start shortcut and user uninstall entry verified",
     "22-archives": "Checked installed runtime against all 21 source archives and app wheel",
-    "start-link": "Start link target, arguments and AppUserModelID verified",
-    "maximized-icons": "Start opened private pythonw; IsZoomed and both window icons verified",
-    "sample": "Installed launcher rendered the offline sample",
+    "start-link": "Shortcut, AppUserModelID, Project Auditor name and file description verified",
+    "maximized-icons": "Maximized window belongs to ProjectAuditor.exe with local Qt and Python; both icon handles present",
+    "sample": "Installed native host rendered the offline sample",
+    "network-denied": "Installed interpreter denied outbound TCP by Windows (WSAEACCES)",
     "parser-and-vault": "AppID, icon resolutions, pythonw DOCX worker and encrypted sample verified",
-    "project-window": "Measured project form geometry in the installed desktop",
-    "no-overwrite": "Existing application rejected before a second download; both projects intact",
+    "project-window": "Measured the editor and saved and reopened a synthetic CAPEX change",
+    "single-toggle": "Single compact button persisted across two processes",
+    "performance": "Measured 18 scenario interactions in the installed application",
+    "session-checked": "Checked the disposable session and preserved its motion setting",
+    "protect-repeat": "Blocked the second temporary wizard",
+    "no-overwrite": "Existing application rejected before overwriting; both projects intact",
+    "protect-uninstall": "Blocked the temporary uninstaller before removal",
     "uninstalled": "Uninstalled; app and shortcut removed, both encrypted sample files preserved",
 }
 
@@ -109,7 +122,7 @@ def clean_env():
     return env
 
 
-def firewall(script, name):
+def firewall(script, name, targets=()):
     powershell = (
         Path(os.environ["SystemRoot"])
         / "System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -123,74 +136,147 @@ def firewall(script, name):
             "$ErrorActionPreference='Stop';" + script,
         ],
         check=False,
-        env={**clean_env(), "PA_FIREWALL_GROUP": name, "PA_TEST_VERSION": VERSION},
+        env={
+            **clean_env(),
+            "PA_FIREWALL_GROUP": name,
+            "PA_TARGETS": "|".join(map(str, targets)),
+        },
         capture_output=True,
         stdin=subprocess.DEVNULL,
         timeout=60,
     ).returncode
 
 
-@contextmanager
-def offline_desktop():
-    # Setup downloads are allowed; the installed launcher and desktop do not need them.
-    # Never enable/disable profiles or change system defaults. Remove only our own rules.
-    name = "PA-Proof-" + uuid.uuid4().hex
-    try:
-        result = firewall(
-            r"""
+def block(name, targets):
+    """Fail closed if any executable cannot be isolated by the active policy."""
+    result = firewall(
+        r"""
           if ((Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -eq True).Count -ne 3) { exit 3 }
-          $dir = Join-Path $env:LOCALAPPDATA ('Programs\Project Auditor Desktop\' + $env:PA_TEST_VERSION)
-          $paths = @('Project Auditor.exe', 'runtime\python.exe', 'runtime\pythonw.exe',
-                     'runtime\site-packages\PySide6\QtWebEngineProcess.exe')
-          foreach ($item in $paths) {
-              $path = Join-Path $dir $item
+          foreach ($path in $env:PA_TARGETS.Split('|')) {
               $rule = New-NetFirewallRule -DisplayName $env:PA_FIREWALL_GROUP -Group $env:PA_FIREWALL_GROUP -Direction Outbound -Profile Any -Program $path -Action Block
               $live = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
-              if ($live.Enabled -ne 'True' -or $live.Action -ne 'Block' -or
+              if ($live.Enabled -ne 'True' -or $live.Action -ne 'Block' -or $live.Direction -ne 'Outbound' -or
                   ($live | Get-NetFirewallApplicationFilter).Program -ne $path) { exit 4 }
           }
         """,
+        name,
+        targets,
+    )
+    check(result == 0, "Outbound program rules unavailable on the test VM")
+
+
+@contextmanager
+def offline_desktop(setup):
+    name = "PA-Proof-" + uuid.uuid4().hex
+    folder = (
+        Path(os.environ["LOCALAPPDATA"]) / "Programs/Project Auditor Desktop" / VERSION
+    )
+    check(not folder.exists(), "Use a clean Windows profile")
+    try:
+        block(name + "-Setup", [setup])
+        block(
             name,
+            [
+                folder / "unins000.exe",
+                folder / "ProjectAuditor.exe",
+                folder / "runtime/python.exe",
+                folder / "runtime/pythonw.exe",
+                folder / "runtime/site-packages/PySide6/QtWebEngineProcess.exe",
+            ],
         )
-        if result == 0:
-            print(
-                "Outbound rules active for the app, private Python and Qt renderer",
-                flush=True,
-            )
-        else:
-            print(
-                "::warning::App-only network isolation unavailable. Do not treat this as proof of offline launch.",
-                flush=True,
-            )
-        yield
+        print(
+            "Outbound blocked for refusal, removal, app, Python and Qt renderer",
+            flush=True,
+        )
+        yield name
     finally:
-        result = firewall(
-            r"""
-          Get-NetFirewallRule -Group $env:PA_FIREWALL_GROUP -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-          exit 0
+        try:
+            remove_rules(name + "-Setup")
+        finally:
+            remove_rules(name)
+
+
+def remove_rules(name):
+    result = firewall(
+        r"""
+        Get-NetFirewallRule -Group $env:PA_FIREWALL_GROUP -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+        if (Get-NetFirewallRule -Group $env:PA_FIREWALL_GROUP -ErrorAction SilentlyContinue) { exit 5 }
+        exit 0
         """,
-            name,
-        )
-        check(result == 0, "Could not verify temporary test rule cleanup")
+        name,
+    )
+    check(result == 0, "Could not verify temporary test rule cleanup")
+
+
+def gate_inner(test, label, name):
+    """Restrict only an Inno executable under the disposable private temp path."""
+    check(label in ("setup", "repeat", "uninstall"), "Unknown installer stage")
+    request = test / (label + "-request")
+    check(
+        request.is_file()
+        and not request.is_symlink()
+        and request.stat().st_size <= 2048,
+        "Unexpected wizard request",
+    )
+    source = Path(request.read_text(encoding="utf-8"))
+    parent = (test / "downloads").resolve(strict=True)
+    check(
+        source.is_absolute()
+        and source.resolve(strict=True) == source
+        and parent == (test / "downloads")
+        and not parent.is_junction()
+        and source.is_relative_to(parent)
+        and source.is_file()
+        and source.suffix.lower() == ".tmp"
+        and not source.is_symlink()
+        and ":" not in str(source)[2:]
+        and "|" not in str(source),
+        "Unexpected Inno binary",
+    )
+    block(name + "-Setup" if label == "setup" else name, [source])
+    with (test / (label + "-go")).open("x", encoding="ascii") as output:
+        output.write("blocked")
+
+
+def positive_control(test, group):
+    # Only after Setup installed its authorized downloads. Prove the public
+    # endpoint works here and is blocked from the installed interpreter.
+    setup = test / "out" / f"Project-Auditor-{VERSION}-Windows-x64-Online-Setup.exe"
+    block(group, [setup])
+    address = socket.getaddrinfo(
+        "www.python.org", 443, socket.AF_INET, socket.SOCK_STREAM
+    )[0][4][0]
+    check(ipaddress.ip_address(address).is_global, "Unexpected control address")
+    with socket.create_connection((address, 443), timeout=10):
+        (test / "origin").write_text(address, encoding="ascii")
+    (test / "post-install").touch(exist_ok=False)
+    print("Control connection passed; wizard blocked again", flush=True)
 
 
 def project_results(test):
-    path = test / "project.json"
+    return print_counts(
+        test,
+        "project",
+        (
+            "lean",
+            "reduced",
+            "frames",
+            "samples",
+            "peak_outliers",
+            "first",
+            "settled",
+            "model",
+        ),
+    )
+
+
+def print_counts(test, name, columns):
+    path = test / (name + ".json")
     check(
         path.is_file() and not path.is_symlink() and path.stat().st_size <= 1024,
         "Missing desktop measurements",
     )
     stats = json.loads(path.read_bytes())
-    columns = (
-        "lean",
-        "reduced",
-        "frames",
-        "samples",
-        "peak_outliers",
-        "first",
-        "settled",
-        "model",
-    )
     check(
         isinstance(stats, dict) and set(stats) == set(columns),
         "Unexpected measurement fields",
@@ -200,13 +286,13 @@ def project_results(test):
         "Invalid measurement",
     )
     print(
-        "Project window:",
+        name.title() + ":",
         " ".join(f"{key}={stats[key]}" for key in columns),
         flush=True,
     )
 
 
-def test_as_user(test):
+def test_as_user(test, group):
     shell = Path(os.environ["SystemRoot"]) / "System32/runas.exe"
     command = subprocess.list2cmdline(
         [sys.executable, "-I", "-B", str(HERE / "exercise.py")]
@@ -239,10 +325,63 @@ def test_as_user(test):
                     cursor < len(expected) and label in expected[cursor],
                     "Unexpected test result",
                 )
+                if label.startswith("protect-"):
+                    gate_inner(test, label.removeprefix("protect-"), group)
+                if label == "approve-download":
+                    remove_rules(group + "-Setup")
+                    (test / "allow-download").touch(exist_ok=False)
+                if label == "22-archives":
+                    positive_control(test, group)
                 print(EVENTS[label], flush=True)
                 cursor += 1
                 if label == "project-window":
                     project_results(test)
+                if label == "maximized-icons":
+                    if (test / "taskmgr").exists():
+                        print(
+                            "Task Manager window present; grouping not independently confirmed",
+                            flush=True,
+                        )
+                    else:
+                        print(
+                            "Task Manager not visible; verified window process and product metadata only",
+                            flush=True,
+                        )
+                if (
+                    label == "session-checked"
+                    and not (test / "alternate-ready").exists()
+                ):
+                    print(
+                        "No additional motion profile available; reporting baseline only",
+                        flush=True,
+                    )
+                if label == "performance" or (
+                    label == "session-checked" and (test / "alternate-ready").exists()
+                ):
+                    print_counts(
+                        test,
+                        "performance" if label == "performance" else "alternate",
+                        (
+                            "lean",
+                            "reduced",
+                            "click_p50_us",
+                            "click_p95_us",
+                            "idle_paints",
+                            "idle_effects",
+                            *(
+                                f"{group}_{metric}"
+                                for group in ("static", "burst")
+                                for metric in (
+                                    "intervals",
+                                    "over25ms",
+                                    "over50ms",
+                                    "paints",
+                                    "p50_us",
+                                    "p95_us",
+                                )
+                            ),
+                        ),
+                    )
                 if label == "uninstalled":
                     return
         check(
@@ -284,14 +423,20 @@ def main():
         and len(sys.argv) == 1
         and os.environ.get("GITHUB_REPOSITORY") == "gottablastem/project-auditor-case"
         and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-        and os.environ.get("GITHUB_REF") == "refs/heads/main"
+        and (
+            os.environ.get("GITHUB_REF") == "refs/heads/main"
+            or (
+                os.environ.get("GITHUB_REF") == "refs/heads/verify/windows-online-305"
+                and os.environ.get("PA_KEEP") == "discard"
+            )
+        )
         and os.environ.get("RUNNER_OS") == "Windows"
         and os.environ.get("RUNNER_ARCH") == "X64"
         and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
         "Use only the manual workflow on a fresh public Windows runner",
     )
     recipe = verified_recipe()
-    test = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof304"
+    test = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof305"
     test.mkdir()
     (test / "disposable").write_text("windows-2025", encoding="ascii")
     wheel = recipe.wheel_for_setup(test)
@@ -307,7 +452,7 @@ def main():
     )
     stages = {
         "Check Microsoft and Inno Setup publishers",
-        "Build launcher.cs",
+        "Build desktop host",
         "Build bootstrap.cs",
         "Compile per-user online setup",
         "Verified Inno Setup 6.7.1",
@@ -337,8 +482,8 @@ def main():
         f"Testing {setup.name} ({setup.stat().st_size} bytes), SHA-256 {sha}",
         flush=True,
     )
-    with offline_desktop():
-        test_as_user(test)
+    with offline_desktop(setup) as group:
+        test_as_user(test, group)
     check(digest(setup) == sha, "Setup changed during testing")
     if os.environ.get("PA_KEEP") == "retain":
         stage_checked(setup, sha, HERE.parents[1] / "checked")

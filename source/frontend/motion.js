@@ -303,11 +303,17 @@ const motion = (() => {
     }
   }
 
+  // Reveal values on their final grid. Translating just the first few cells
+  // crosses neighbouring columns and clips the top of a newly opened table.
+  function reveal(node, id, delay) {
+    play(node, id, [{ opacity: .76 }, {}], 205, delay);
+  }
+
   function column(n, id, count, delay) {
     const rows = $("main .table tbody")?.rows;
     if (!rows) return;
     for (let i = 0; i < Math.min(count, rows.length); i++) {
-      arrive(rows[i].cells[n - 1], id, -13, 0, delay + i * 37);
+      reveal(rows[i].cells[n - 1], id, delay + i * 24);
     }
   }
 
@@ -323,7 +329,13 @@ const motion = (() => {
     if (!chart) return;
     each(".trend", 3, (line, i) => {
       if (selected !== -1 && i !== selected) return;
-      const wait = delay + (selected === -1 ? i * 58 : 0);
+      // Switching scenarios leaves all curves in place. Re-tracing the active
+      // curve from zero temporarily concealed the values under the pointer.
+      if (selected !== -1) {
+        reveal(line, "trace", 0);
+        return;
+      }
+      const wait = delay + i * 58;
       play(line, "trace", [
         { strokeDasharray: "1 1", strokeDashoffset: "1" },
         { strokeDasharray: "1 1", strokeDashoffset: "0" },
@@ -378,6 +390,8 @@ const motion = (() => {
       if (!modal.open || form !== modal.firstElementChild || reducedMotion.matches) return;
       const detail = modal.matches(".findingPanel");
       if (!detail) stop(true);
+      // Keep project forms on one static surface, even on the first frame.
+      if (modal.matches(".projectEditor")) return;
       // Paging inside an existing drawer moves its contents, not the shell.
       if (detail && !opening) return;
       const side = modal.matches(".drawer");
@@ -392,9 +406,8 @@ const motion = (() => {
       } else {
         const frames = {
           transform: [`translate(${side ? 34 : 0}px,${dy}px)`, "translate(0,0)"],
+          opacity: [.8, 1],
         };
-        // Keep the full-height project sheet opaque above its static dimmer.
-        if (!modal.matches(".projectEditor")) frames.opacity = [.8, 1];
         play(modal, "surface", frames, side ? 285 : 230, 0, undefined,
           "cubic-bezier(.2,.72,.24,1)");
       }
@@ -404,20 +417,12 @@ const motion = (() => {
         4, (node, i) => play(node, "option", [{ opacity: .72 }, {}], 205, 45 + i * 24), form);
     });
   }
-  function formTab(before) {
-    const next = modal.querySelector("[data-section]:not([hidden])");
-    if (!next || next === before || reducedMotion.matches) return;
-    stop(true);
-    const dir = Number(next.dataset.section) < Number(before?.dataset.section) ? -1 : 1;
-    each(".fields > label", 6, (label, i) =>
-      arrive(label, "field", dir * 16, 0, 28 * Math.floor(i / 2)), next);
-  }
 
   document.addEventListener("toggle", (event) => {
     const block = event.target;
     if (!block.isConnected || !block.matches("main details[open]") || reducedMotion.matches) return;
     each(".facts .row, .detail h3, :scope > .row, :scope > .table > table > thead",
-      4, (node, i) => arrive(node, "disclosure", 0, -11, 45 + i * 32), block);
+      4, (node, i) => reveal(node, "disclosure", 32 + i * 24), block);
   }, true);
 
   function evidence(panel) {
@@ -574,8 +579,8 @@ const motion = (() => {
     const rows = box.querySelector("tbody")?.rows;
     if (!rows) return;
     for (let i = 0; i < Math.min(rows.length, 6); i++) {
-      arrive(rows[i].cells[column], "baseline", 0, -6, i * 17);
-      arrive(rows[i].cells[3], "difference", -12, 0, 80 + i * 17);
+      reveal(rows[i].cells[column], "baseline", i * 17);
+      reveal(rows[i].cells[3], "difference", 80 + i * 17);
     }
   }
 
@@ -605,6 +610,6 @@ const motion = (() => {
     });
   }
 
-  return { measure, marker, zoom, beginChapter, render, command, sheet, theme, formTab, evidence, plot,
+  return { measure, marker, zoom, beginChapter, render, command, sheet, theme, evidence, plot,
     comparison, bridge, play, stop, queue };
 })();

@@ -138,12 +138,11 @@ def prepare(wheel, stage):
         "@WHEEL@": wheel.name,
         "@WHEEL_HASH@": pins["APP_SHA"],
     }
-    for name in ("launcher.cs", "bootstrap.cs"):
-        code = (HERE / name).read_text(encoding="utf-8")
-        for token, value in info.items():
-            code = code.replace(token, value)
-        require(not re.search(r"@[A-Z_]+@", code), "Unknown launcher template field")
-        (stage / name).write_text(code, encoding="utf-8")
+    code = (HERE / "bootstrap.cs").read_text(encoding="utf-8")
+    for token, value in info.items():
+        code = code.replace(token, value)
+    require(not re.search(r"@[A-Z_]+@", code), "Unknown bootstrap template field")
+    (stage / "bootstrap.cs").write_text(code, encoding="utf-8")
     output = f"Project-Auditor-{version}-Windows-x64-Online-Setup"
     header = f'#define BuildVersion "{version}"\n#define OutputName "{output}"\n#define WheelName "{wheel.name}"\n'
     # PREPROCVER comes from the signed engine, not ISCC's zero PE file version.
@@ -189,7 +188,7 @@ def verify_engine(banner):
 
 
 def verify_helper(path, stage):
-    """Check both managed binaries before Inno compresses their resources."""
+    """Check the native desktop host and the setup-only bootstrap before compression."""
     binary = path.read_bytes()
     pe = int.from_bytes(binary[60:64], "little")
     require(
@@ -257,31 +256,33 @@ def compile_setup(stage):
         "</requestedPrivileges></security></trustInfo></assembly>",
         encoding="ascii",
     )
-    for source, output, reference in (
-        ("launcher.cs", "Project Auditor.exe", "System.Windows.Forms.dll"),
-        ("bootstrap.cs", "bootstrap.exe", "System.IO.Compression.dll"),
-    ):
-        run(
-            "Build " + source,
-            [
-                compiler,
-                "/noconfig",
-                "/nologo",
-                "/target:winexe",
-                "/platform:x64",
-                "/optimize+",
-                "/debug-",
-                "/codepage:65001",
-                "/win32icon:app.ico",
-                "/win32manifest:app.manifest",
-                "/out:" + output,
-                "/reference:System.dll",
-                "/reference:" + reference,
-                source,
-            ],
-            stage,
-        )
-        verify_helper(stage / output, stage)
+    run(
+        "Build desktop host",
+        [sys.executable, "-I", "-B", HERE / "host.py", stage],
+        stage,
+    )
+    verify_helper(stage / "ProjectAuditor.exe", stage)
+    run(
+        "Build bootstrap.cs",
+        [
+            compiler,
+            "/noconfig",
+            "/nologo",
+            "/target:winexe",
+            "/platform:x64",
+            "/optimize+",
+            "/debug-",
+            "/codepage:65001",
+            "/win32icon:app.ico",
+            "/win32manifest:app.manifest",
+            "/out:bootstrap.exe",
+            "/reference:System.dll",
+            "/reference:System.IO.Compression.dll",
+            "bootstrap.cs",
+        ],
+        stage,
+    )
+    verify_helper(stage / "bootstrap.exe", stage)
     # /Qp suppresses the engine banner. Keep raw compiler output private.
     banner = run(
         "Compile per-user online setup",

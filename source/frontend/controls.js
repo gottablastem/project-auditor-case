@@ -1,4 +1,10 @@
 function dialog(title, body, op = "", extra = "") {
+  const projectEditor = op === "project" || op === "new";
+  if (projectEditor) {
+    // When the page scrollbar disappears, don't resize and repaint the chart.
+    const gap = innerWidth - document.documentElement.clientWidth;
+    document.body.style.setProperty("--workspace-gutter", gap + "px");
+  }
   modal.className = [
     "task",
     "risk",
@@ -10,14 +16,15 @@ function dialog(title, body, op = "", extra = "") {
   ].includes(op)
     ? "drawer"
     : "";
-  modal.classList.toggle("projectEditor", op === "project");
+  modal.classList.toggle("projectEditor", projectEditor);
+  modal.setAttribute("aria-label", title);
   modal.innerHTML =
     '<form autocomplete="off"><div class="sectionbar"><h2>' +
     esc(title) +
     "</h2>" +
     btn("close", "×", "", "close") +
     "</div>" +
-    body +
+    (projectEditor ? '<div class="editorFlow">' + body + '</div>' : body) +
     '<p id="error" role="alert"></p>' +
     (op
       ? '<div class="sectionbar">' +
@@ -27,8 +34,10 @@ function dialog(title, body, op = "", extra = "") {
         "</button></div>"
       : "") +
     "</form>";
+  modal.querySelector(".close").setAttribute("aria-label", L("Close", "Закрыть"));
   const opening = !modal.open;
   if (opening) modal.showModal();
+  else if (projectEditor) modal.querySelector(".close").focus({preventScroll: true});
   modal.scrollTop = 0;
   motion.sheet(opening);
   modal.querySelector("form").onsubmit = (e) => {
@@ -97,6 +106,13 @@ function dialog(title, body, op = "", extra = "") {
     run(op, data);
   };
 }
+// A monitor or window change can turn two columns into one while typing.
+// Follow the active field after layout, not on every keystroke or scroll.
+new ResizeObserver(() => {
+  const field = document.activeElement;
+  if (modal.open && field?.matches(".editorFlow :is(input, select)"))
+    field.scrollIntoView({block: "nearest", inline: "nearest"});
+}).observe(modal);
 let activeId = null;
 function currency() {
   const fx = state.rate;
@@ -376,18 +392,7 @@ document.addEventListener("click", (e) => {
       navigate(arg);
       break;
     case "toggleRail":
-      if (railPinned) setPref("sidebar", "compact");
-      else if (displayPref("sidebar") === "compact") setPref("sidebar", "pinned");
-      else revealRail(!rail.classList.contains("expanded"));
-      if (!e.detail && rail.classList.contains("expanded")) {
-        rail.querySelector("[aria-current]").focus();
-      }
-      break;
-    case "pinCompact":
-      setPref("sidebar", displayPref("sidebar") === "compact" ? "auto" : "compact");
-      break;
-    case "pin":
-      setPref("sidebar", railPinned ? "auto" : "pinned");
+      setPref("sidebar", displayPref("sidebar") === "compact" ? "pinned" : "compact");
       break;
     case "sectionMenu":
       dialog(L("Workspace sections", "Разделы проекта"), navigation(true));
@@ -418,9 +423,15 @@ document.addEventListener("click", (e) => {
       break;
     case "filter":
     case "case":
-      if (cmd === "filter") filter = arg;
-      else chosen = arg;
-      render();
+      // A repeated press must not discard the moving marker, scroll or selection.
+      if (arg === (cmd === "filter" ? filter : chosen)) {
+        b.focus({preventScroll: true});
+        break;
+      }
+      if (cmd === "filter") {
+        filter = arg;
+        render();
+      } else selectScenario(b);
       $("main .segment .active")?.focus({preventScroll: true});
       break;
     case "new":
@@ -873,7 +884,6 @@ function planFields(model) {
   return '<div class="segment planTabs">' + tabs + "</div>" + pages;
 }
 function selectPlanTab(value) {
-  const before = modal.querySelector("[data-section]:not([hidden])");
   modal
     .querySelectorAll("[data-section]")
     .forEach((node) => (node.hidden = node.dataset.section !== value));
@@ -882,6 +892,5 @@ function selectPlanTab(value) {
     .forEach((node) =>
       node.classList.toggle("active", node.dataset.arg === value),
     );
-  modal.scrollTop = 0;
-  motion.formTab(before);
+  modal.querySelector(".editorFlow").scrollTop = 0;
 }
