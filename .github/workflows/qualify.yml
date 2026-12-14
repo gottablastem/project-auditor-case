@@ -1,0 +1,61 @@
+name: Check desktop builds
+on:
+  workflow_dispatch:
+    inputs:
+      linux:
+        description: Also check Linux x64
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-qualification
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    if: >-
+      github.repository == 'gottablastem/project-auditor-case' &&
+      github.event.repository.visibility == 'public' &&
+      !github.event.repository.fork && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.linux && '["windows-2025","macos-15","ubuntu-24.04"]' || '["windows-2025","macos-15"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PIP_NO_CACHE_DIR: "1"
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.11"
+      - name: Install Linux display libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends libegl1 libxkbcommon0 libnss3 libasound2t64 libxcb-cursor0 fonts-dejavu-core
+      - name: Freeze, inventory and smoke-test without uploading binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv .venv
+          case "$RUNNER_OS/$RUNNER_ARCH" in
+            Windows/X64) py=.venv/Scripts/python.exe ;;
+            macOS/ARM64) py=.venv/bin/python ;;
+            Linux/X64) py=.venv/bin/python; export QT_QPA_PLATFORM=offscreen ;;
+            *) echo "Unexpected architecture"; exit 1 ;;
+          esac
+          "$py" -I -m pip install -q --only-binary=:all: setuptools==84.2.1 pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.11
+          "$py" -I -m pip install -q --only-binary=:all: --no-build-isolation ./source
+          "$py" -I -m pip check
+          "$py" -I tools/qualify.py
