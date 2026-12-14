@@ -17,6 +17,43 @@ def require(ok):
         raise ValueError("Invalid host input or toolchain")
 
 
+def link_errors(output):
+    """Return only MSVC error numbers and known symbols, never compiler prose."""
+    symbols = (
+        "__security_cookie",
+        "__security_check_cookie",
+        "__GSHandlerCheck",
+        "__chkstk",
+        "memcpy",
+        "memmove",
+        "memset",
+        "memcmp",
+        "wcslen",
+        "__guard_dispatch_icall_fptr",
+        "__guard_check_icall_fptr",
+        "StartAuditor",
+    )
+    seen = set()
+    for line in output.splitlines():
+        match = re.search(rb"\bLNK[0-9]{4}:", line)
+        if not match:
+            continue
+        code = match.group()[:-1].decode("ascii")
+        # A 2019 may also name the calling function. Inspect the first
+        # symbol only, so the caller cannot be mistaken for the missing one.
+        words = line[match.end() :].split()
+        item = code
+        if code in {"LNK2001", "LNK2019"} and len(words) >= 4:
+            first = words[3].decode("ascii", errors="replace")
+            if first in symbols:
+                item += " " + first
+        if item not in seen:
+            yield item
+            seen.add(item)
+            if len(seen) == 10:
+                return
+
+
 def run(stage, args, status, env):
     result = subprocess.run(
         args,
@@ -29,6 +66,9 @@ def run(stage, args, status, env):
     )
     if result.returncode:
         # Never publish diagnostics containing build paths or environment values.
+        if status == 36:
+            for diagnostic in link_errors(result.stdout + b"\n" + result.stderr):
+                print(diagnostic, flush=True)
         print("Desktop host build step", status, "exit", result.returncode)
         raise SystemExit(status)
     return result.stdout

@@ -171,6 +171,13 @@ def run(label, args, stage):
         check=False,
     )
     if child.returncode:
+        if label == "Build desktop host" and child.returncode == 36:
+            for line in child.stdout.splitlines()[:8]:
+                if re.fullmatch(
+                    rb"LNK[0-9]{4}(?: [A-Za-z_]{1,30})?",
+                    line,
+                ):
+                    print(line.decode("ascii"), flush=True)
         if label == "Compile per-user online setup":
             match = re.search(rb"Error on line ([0-9]{1,5}) ", child.stderr)
             if match:

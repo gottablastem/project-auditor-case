@@ -104,7 +104,9 @@ static int run_python(HMODULE module, DWORD offset, BOOL smoke) {
     static char *args[] = {"-m", "--smoke-test"};
     // The first three values mirror python314._pth. Keep sys.executable
     // pointing at the real interpreter for the document import subprocess.
-    char *files[4];
+    // Single startup on the GUI thread. Keep addressable scratch storage
+    // out of the stack frame; do not add a runtime security-cookie shim.
+    static char *files[4];
     files[0] = utf8_path(offset, L"\\python314.zip");
     files[1] = utf8_path(offset, L"");
     files[2] = utf8_path(offset, L"\\site-packages");
@@ -122,8 +124,10 @@ static int run_python(HMODULE module, DWORD offset, BOOL smoke) {
         PyInitConfig_SetStr.fn(cfg, "run_module", "project_auditor") == 0 &&
         Py_InitializeFromInitConfig.fn(cfg) == 0;
     PyInitConfig_Free.fn(cfg);
-    for (size_t i = 0; i < ARRAYSIZE(files); ++i)
+    for (size_t i = 0; i < ARRAYSIZE(files); ++i) {
         if (files[i]) HeapFree(GetProcessHeap(), 0, files[i]);
+        files[i] = NULL;
+    }
     return ready ? Py_RunMain.fn() : 1;
 }
 
@@ -147,7 +151,7 @@ static int start(BOOL smoke) {
 }
 
 void WINAPI StartAuditor(void) {
-    int argc = 0;
+    static int argc;
     WCHAR **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) ExitProcess(2);
     const BOOL smoke = argc == 2 &&
