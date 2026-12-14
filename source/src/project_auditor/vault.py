@@ -25,6 +25,10 @@ def _cipher(password, salt, version=MAGIC):
 
 
 def seal(workspace, password):
+    # Match the desktop's policy on new writes. Never normalize a password or
+    # change the read policy for existing projects.
+    if not password or password.isspace():
+        raise ValueError("Blank password")
     salt = os.urandom(16)
     nonce = os.urandom(12)
     payload = workspace.model_dump_json().encode()
@@ -43,7 +47,15 @@ def unseal(blob, password):
     data = _cipher(password, blob[5:21], blob[:5]).decrypt(
         blob[21:33], blob[33:], blob[:5]
     )
-    return Workspace.model_validate_json(data, context={"authenticated_snapshot": True})
+    try:
+        return Workspace.model_validate_json(
+            data, context={"authenticated_snapshot": True}
+        )
+    except ValueError:
+        # A schema error can contain decrypted fields. Do not retain it in
+        # the exception chain or conflate it with an authentication failure.
+        del data
+    raise ValueError("Invalid snapshot")
 
 
 def backup(path, workspace, password):

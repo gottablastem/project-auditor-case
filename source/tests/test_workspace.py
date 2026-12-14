@@ -37,7 +37,8 @@ def test_project_isolation(tmp_path, monkeypatch):
     corrected = updated.change(
         "project", dict(updated.project.model_dump(), business_sales=9000)
     )
-    assert not corrected.saved
+    assert "FIN-business_sales" not in corrected.saved
+    assert corrected.analysis(False)["inactiveAssignments"][0]["Assignee"] == "Team"
     assert not list(tmp_path.iterdir())
     clean = Workspace.create(pilot.project)
     assert not clean.brief_text and not clean.risks

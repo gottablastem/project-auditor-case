@@ -129,7 +129,7 @@ def test_unicode_transport_and_locale_switch_with_many_findings():
     )
     russian = request(bridge, "view")
     result = json.loads(russian)
-    assert len(result["view"]["actions"]) == 189
+    assert len(result["view"]["actions"]) == 190
     assert "Отчёт Ⅳ" in russian and "210000\nFunding" not in russian
     old_encoding = json.dumps(result, ensure_ascii=True)
     assert (

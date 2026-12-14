@@ -116,7 +116,9 @@ class Exchange(BaseModel):
         key = f["ID"]
         if key == "CTL-short_runway":
             return {**f, "Unit": "Months"}
-        if key in ("FIN-margin", "CTL-rapid_growth") or key.startswith("VAR-Margin-"):
+        if key in ("FIN-margin", "INFO-margin", "CTL-rapid_growth") or key.startswith(
+            "VAR-Margin-"
+        ):
             return {**f, "Unit": "% (deviation in pp)"}
         if isinstance(f["Actual"], str):
             return {**f, "Unit": "Text"}

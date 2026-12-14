@@ -38,7 +38,7 @@ def test_closed_tasks_reopen_and_compare_without_replacing_the_plan():
     assert diff["Reopened"] == "FIN-business_sales"
     assert diff["NewlyDone"] == "FIN-consumer_sales"
     assert "FIN-business_sales" in diff["Revised"].split(", ")
-    assert diff["Previous"] == diff["Remaining"] == 9
+    assert diff["Previous"] == diff["Remaining"] == 10
     assert diff["ExpenseChange"] == 25 * 12 * 90
     assert diff["OperatingDelta"] == -25 * 12 * 90
     assert diff["RevenueChange"] == 0
@@ -70,7 +70,7 @@ def test_old_checkpoint_stays_usable_without_inventing_status_changes():
     row = restored.analysis(False)["history"][0]
     assert row["BeforeMonths"] is None
     assert row["Revised"] is row["Reopened"] is row["NewlyDone"] is None
-    assert row["Completed"] == 1 and row["Remaining"] == 9
+    assert row["Completed"] == 1 and row["Remaining"] == 10
     assert restored.saved["FIN-business_sales"].Comment == ""
 
 

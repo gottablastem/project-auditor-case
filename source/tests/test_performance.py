@@ -71,7 +71,7 @@ def test_review_again(w):
         "project", dict(w.project.model_dump(), consumer_sales=5400, variance_limit=5)
     )
     h = w.analysis(False)["history"][0]
-    assert h["Previous"] == 9 and h["Remaining"] == 8
+    assert h["Previous"] == 10 and h["Remaining"] == 9
     assert h["Removed"] == "FIN-consumer_sales"
     assert "VAR-Sales-1" in h["Added"]
     assert any("Месяц 1" in a["Summary"] for a in w.analysis(True)["actions"])
@@ -114,12 +114,11 @@ def test_cohort(w):
     )
     row = zero.analysis(False)["economics"][0]
     assert row["LTV"] is row["Multiple"] is row["CAC"] is None
-    assert (
-        zero.change("clear_cohort", {"channel": "B2B"}).analysis(False)["economics"][0][
-            "MRR"
-        ]
-        is None
-    )
+    cleared = zero.change("clear_cohort", {"channel": "B2B"}).analysis(False)[
+        "economics"
+    ][0]
+    assert cleared["MRR"] == 9000 and cleared["ARR"] == 108000
+    assert cleared["LTV"] is cleared["Multiple"] is cleared["CAC"] is None
     assert zero.analysis(False)["summary"] == w.analysis(False)["summary"]
 
 

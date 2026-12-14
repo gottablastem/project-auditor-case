@@ -66,7 +66,7 @@ parts = (
 )
 if sys.platform == "darwin":
     BUNDLE(*parts, name="Project Auditor.app", bundle_identifier="org.projectauditor.desktop",
-           version="3.0.2", info_plist={"LSBackgroundOnly": False})
+           version="3.0.3", info_plist={"LSBackgroundOnly": False})
 else:
     COLLECT(*parts, name="Project Auditor", upx=False)
 """

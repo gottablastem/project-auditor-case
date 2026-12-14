@@ -175,8 +175,8 @@ function editor(op) {
       : op === "project"
         ? "<p>" +
           L(
-            "Changing drivers resets scenarios. Changing input currency relabels amounts and resets assignments.",
-            "Смена параметров прогноза сбрасывает сценарии. Смена исходной валюты меняет единицы без пересчёта и сбрасывает назначения.",
+            "Changing drivers resets scenarios. Editing or removing a finding clears its task. Changing the input currency relabels amounts and clears assignments.",
+            "Смена параметров прогноза сбрасывает сценарии. При изменении или удалении замечания его задача сбрасывается. Смена исходной валюты меняет единицы без пересчёта и сбрасывает назначения.",
           ) +
           "</p>" +
           (state.demo ? "<p>" + L(

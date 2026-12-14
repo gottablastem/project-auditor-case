@@ -35,6 +35,15 @@ class Checkpoint(Record):
 
 def compare(p, months, actuals):
     """Use only reported periods. Allocate the legacy plan by opening sales mix."""
+    # Reject the entire comparison before yielding any rows. Corrupt snapshots
+    # must not map month zero to the last row or shift a gap to another month.
+    horizon = min(p.months, len(months))
+    for month in actuals:
+        if type(month) is not int or not 1 <= month <= horizon:
+            raise ValueError("Month outside horizon")
+        planned = months[month - 1]
+        if not isinstance(planned, dict) or planned.get("Month") != month:
+            raise ValueError("Month outside horizon")
     for month, actual in sorted(actuals.items()):
         planned = months[month - 1]
         volume = planned["Units"]
@@ -198,7 +207,8 @@ def economics(p, cohorts, fx):
         price = p.price if channel == "B2B" else effective(p, "price")
         variable = p.variable if channel == "B2B" else effective(p, "variable")
         contribution = price - variable
-        mrr = q(price * units) if data else None
+        # Subscription-equivalent plan, not evidence that these sales recur.
+        mrr = q(price * units)
         cac = data.spend / data.acquired if data and data.acquired else None
         ltv = contribution * 100 / data.churn if data and data.churn else None
         yield dict(
@@ -208,7 +218,7 @@ def economics(p, cohorts, fx):
             UnitCost=fx.amount(variable),
             Contribution=fx.amount(contribution),
             MRR=fx.amount(mrr),
-            ARR=fx.amount(mrr * 12 if data else None),
+            ARR=fx.amount(mrr * 12),
             CAC=fx.amount(cac),
             LTV=fx.amount(ltv),
             Multiple=q(ltv / cac) if cac and ltv is not None else None,

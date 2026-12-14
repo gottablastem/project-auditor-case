@@ -36,14 +36,16 @@ def test_pilot():
         "FIN-margin": -5,
     }
     assert [x["ID"] for x in found[5:] + docs] == [
+        "CTL-revenue_subtotal",
         "CTL-over_budget",
         "CTL-possible_duplicate",
         "CTL-rapid_growth",
         "DOC-8",
     ]
-    assert found[5]["Deviation"] == D("7501.24")
+    assert found[5]["Deviation"] == 400
+    assert found[6]["Deviation"] == D("7501.24")
     assert docs[0]["Deviation"] == 20000
-    assert sum(i["Assessment"] == "Confirmed" for i in found + docs) == 6
+    assert sum(i["Assessment"] == "Confirmed" for i in found + docs) == 7
 
 
 def test_cash():
@@ -86,7 +88,7 @@ def test_zero():
         "CTL-negative_flow",
         "CTL-ledger_mismatch",
         "CTL-funding_gap",
-        "FIN-revenue",
+        "INFO-revenue",
     } <= {f["ID"] for f in audit(case)}
 
 
@@ -201,10 +203,11 @@ def test_reporting_currency():
         assert Exchange(source=code, target=code).amount(10) == 10
     result = [local_issue(rub.finding(i), True) for i in audit(p)]
     assert result[4]["Deviation"] == -5 and result[4]["Unit"].startswith("%")
-    assert (
-        result[5]["Deviation"] == D("675111.60")
-        and result[5]["Description"] == "Превышение бюджета"
-    )
+    controls = {f["ID"]: f for f in result if f["ID"].startswith("CTL-")}
+    assert controls["CTL-revenue_subtotal"]["Deviation"] == 36000
+    budget = controls["CTL-over_budget"]
+    assert budget["Deviation"] == D("675111.60")
+    assert budget["Description"] == "Превышение бюджета"
     assert result[-1]["Actual"] == 12
     assert p.currency == "USD"
 

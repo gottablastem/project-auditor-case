@@ -16,14 +16,14 @@ The review covers the [12-month plan](../source/src/project_auditor/sample/proje
 
 | ID | Requirement | Acceptance criterion |
 |---|---|---|
-| R1 | Validate the submitted plan | Recalculate both sales lines, total revenue, expenses and gross margin independently. |
+| R1 | Validate the submitted plan | Recalculate both sales lines, total revenue, expenses and gross margin. Compare the stated total with the sum of the submitted lines. |
 | R2 | Explain operating performance | Volume and price effects add up to the sales variance. Subtracting the cost variance explains the profit variance. |
 | R3 | Check spending authority | Compare the full horizon of operating expenses with the approved budget, keeping launch investment separate. |
 | R4 | Preserve evidence | Each finding links to a task. Possible duplicates and text matches require human review. |
 
 ## Analytical approach and findings
 
-The [audit rules](../source/src/project_auditor/financial_audit.py) produce five arithmetic findings. The sign below is submitted minus recalculated.
+The [current source](../README.md#run-the-latest-source-instead) shows nine findings in **Financial Audit** and one in **Document Review**. **Action Tracker** includes all ten. The [five arithmetic checks](../source/src/project_auditor/financial_audit.py) below use submitted minus recalculated values.
 
 | Month one | Submitted | Calculation | Difference |
 |---|---:|---:|---:|
@@ -33,9 +33,9 @@ The [audit rules](../source/src/project_auditor/financial_audit.py) produce five
 | Operating expenses | 17,000 | 10,500 + 1,500 + 2,000 + 160 × 18 = 16,880 | +120 |
 | Gross margin | 75% | (90 − 18) / 90 = 80% | −5 pp |
 
-The revenue findings overlap. Adding the three differences would count part of the error twice. Use the total correction of 600 once.
+The **Revenue subtotal** check compares the declared total with the two submitted lines. They add up to 14,600, leaving 400 of the 15,000 unexplained. The lines themselves exceed the model by 200 (500 − 300). The full correction is **400 + 200 = 600**. Counting the subtotal gap again would overstate the error.
 
-Four other findings call for different responses.
+The remaining four findings call for different responses.
 
 | Finding | Evidence | Recommended action and owner |
 |---|---|---|
@@ -56,7 +56,7 @@ The [variance calculation](../source/src/project_auditor/performance.py) values 
 | Cost effect | −320 |
 | Recorded result (13,570 − 17,200) | −3,630 |
 
-Ask Sales to explain the discount and missed subscriptions separately. Ask Finance to reconcile the 320 overrun. Save the original plan as a checkpoint, assign the findings in Action Tracker and repeat the review after corrections.
+Ask Sales to explain the discount and missed subscriptions separately. Ask Finance to reconcile the 320 overrun. Save an encrypted copy of the original plan. Record a review checkpoint, assign the findings in Action Tracker and repeat the review after corrections.
 
 ## Limitations
 

@@ -2,7 +2,7 @@
 
 Review budgets and compare forecasts with actual sales and costs in an offline desktop app. Trace a discrepancy to its inputs and assign a follow-up task.
 
-**Download:** [Windows x64](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/Project-Auditor-3.0.2-Windows-x64-Setup.exe) · [macOS 14+ (Apple silicon)](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/Project-Auditor-3.0.2-macOS-arm64.dmg) · [Debian 13 amd64](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project-auditor_3.0.2-1_amd64.deb) · [Python wheel](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project_auditor-3.0.2-py3-none-any.whl)<br>
+**Download 3.0.2:** [Windows x64](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/Project-Auditor-3.0.2-Windows-x64-Setup.exe) · [macOS 14+ (Apple silicon)](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/Project-Auditor-3.0.2-macOS-arm64.dmg) · [Debian 13 amd64](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project-auditor_3.0.2-1_amd64.deb) · [Python wheel](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project_auditor-3.0.2-py3-none-any.whl)<br>
 [Setup](#run-locally) · [Source](source/) · [User guide](GUIDE.md) · [Case study](docs/case_study.md)
 
 <picture>
@@ -10,6 +10,8 @@ Review budgets and compare forecasts with actual sales and costs in an offline d
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/revenue.png">
   <img src="docs/screenshots/revenue.png" alt="Financial Audit compares the submitted revenue of $15,000 with the calculated $14,400.">
 </picture>
+
+*The screenshots and walkthrough use the [current source](#run-the-latest-source-instead). The 3.0.2 downloads do not show the separate revenue subtotal check.*
 
 ## The \$1,430 sales gap
 
@@ -25,7 +27,7 @@ The plan lists 100 team seats and 60 personal subscriptions at \$90 each. That p
 | Personal | 5,100 − 5,400 | −300 |
 | **Total** | **15,000 − 14,400** | **+600** |
 
-The two entries add up to \$14,600. That’s \$200 above the calculation and \$400 below the stated total.
+The two entries add up to \$14,600, or \$200 above the model. **Revenue subtotal** flags the remaining \$400 between the entries and the stated total. Both differences are part of the same \$600 gap.
 
 **Decision:** use \$14,400 as the working forecast. Ask Finance to confirm the price and subscription counts, then document any additional revenue or correct the total.
 
@@ -52,17 +54,17 @@ In **Plan vs actual**, select month **01**. Sales were 96 team seats at \$90 and
 
 Expenses reached \$17,200 against the planned \$16,880. The additional \$320 in costs and the \$830 sales gap increased the operating loss from \$2,480 to **\$3,630**. Review the cost overrun separately from the price and volume changes.
 
-[All nine findings and recommendations](docs/case_study.md) · [Plan inputs](source/src/project_auditor/sample/project.json) · [Recorded figures](source/src/project_auditor/sample/actuals.json)
+[All ten findings and recommendations](docs/case_study.md) · [Plan inputs](source/src/project_auditor/sample/project.json) · [Recorded figures](source/src/project_auditor/sample/actuals.json)
 
 ## Review workflow
 
 ### Build and test a plan
 
 - Start with a blank plan, a subscription or manufacturing template, or one record from JSON, CSV or XLSX. Choose a forecast period of 1 to 60 months and set alert thresholds.
-- Reconcile first-month revenue, expenses and gross margin. Compare costs with the ledger and the approved budget. Check suspected duplicate invoices against the originals.
+- Reconcile first-month revenue, expenses and gross margin. Compare first-month expenses with the ledger and total projected spending with the approved budget. Check suspected duplicate invoices against the originals.
 - Compare three scenarios without changing the base plan. Adjust prices, volume or costs to see how profit, cash and break-even change.
 
-The model estimates cash runway, payback, net present value and internal rate of return. It assumes immediate collections and payments, excluding taxes and financing costs. For subscriptions, enter acquisition spend, new accounts and churn to estimate acquisition cost and customer lifetime value.
+The model estimates cash runway, payback, net present value and internal rate of return. It assumes immediate collections and payments, excluding taxes and financing costs. For subscriptions, enter acquisition spend, new accounts and churn to estimate acquisition cost and customer lifetime value. Only count first-month revenue as monthly recurring revenue (MRR) if each unit is a monthly subscription. In that case, annual recurring revenue (ARR) is 12 × MRR.
 
 A manual exchange rate changes the reporting currency without altering the inputs or audit results.
 

@@ -4,7 +4,7 @@
 #include <unistd.h>
 #include <string.h>
 
-static NSString *const title = @"Project Auditor 3.0.2";
+static NSString *const title = @"Project Auditor 3.0.3";
 static NSString *const wheelHash = @"@WHEEL@";
 
 static NSString *digest(NSString *path) {
@@ -19,7 +19,7 @@ static NSString *digest(NSString *path) {
 
 static BOOL valid(NSString *resources) {
     NSDictionary *items = @{
-        @"project_auditor-3.0.2-py3-none-any.whl": wheelHash,
+        @"project_auditor-3.0.3-py3-none-any.whl": wheelHash,
         @"prepare.py": @"@BOOTSTRAP@", @"NOTICE.txt": @"@NOTICE@",
         @"LICENSE": @"@LEGAL@", @"OFL": @"@FONTLICENSE@"
     };
@@ -130,7 +130,7 @@ int main(int argc, const char *argv[]) {
             return 2;
         }
         NSString *folder = [NSHomeDirectory() stringByAppendingPathComponent:
-            @"Library/Application Support/Project Auditor/Runtime/3.0.2"];
+            @"Library/Application Support/Project Auditor/Runtime/3.0.3"];
         if (![NSFileManager.defaultManager fileExistsAtPath:folder]) {
             int result = prepare(folder, resources);
             if (result) return result == 1 ? 0 : result;

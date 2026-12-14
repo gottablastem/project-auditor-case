@@ -137,6 +137,14 @@ RU = {
     "Monthly growth %": "Рост за месяц, %",
     "Horizon net flow": "Чистый поток за период",
     "Lowest cash": "Минимальный остаток",
+    "Revenue subtotal": "Сумма выручки по каналам",
+    "Declared revenue vs B2B + B2C": "Заявленная выручка и сумма B2B + B2C",
+    "The submitted channel amounts do not add up to the declared total": "Сумма выручки по каналам расходится с заявленным итогом",
+    "Check both channel amounts and the declared revenue": "Сверьте суммы по обоим каналам и итоговую выручку",
+    "Ledger calculation": "Реестр и расчёт расходов",
+    "Ledger vs calculated expenses": "Реестр и расчётные расходы",
+    "The ledger differs from month-one operating expenses": "Итог по реестру не совпадает с операционными расходами первого месяца",
+    "Check variable and fixed costs against the ledger, excluding investment": "Сверьте с реестром переменные и постоянные расходы без учёта инвестиций",
     "Ledger vs expenses": "Реестр и расходы",
     "Forecast baseline may be misstated": "Прогноз может быть искажён",
     "Gross margin is undefined when revenue is zero": "При нулевой выручке валовую маржу рассчитать нельзя",
@@ -196,6 +204,8 @@ FIELDS = {
     "UnitPrice": ("Unit price", "Цена"),
     "UnitCost": ("Unit cost", "Затраты на единицу"),
     "Contribution": ("Unit contribution", "Маржа на единицу"),
+    "MRR": ("MRR (if subscribed)", "MRR (при подписке)"),
+    "ARR": ("ARR (if subscribed)", "ARR (при подписке)"),
     "Multiple": ("LTV / CAC", "LTV / CAC"),
     "ResidualImpact": ("Residual impact", "Влияние после мер"),
     "ResidualProbability": ("Residual probability", "Вероятность после мер"),
@@ -332,6 +342,10 @@ def local_issue(f, ru):
             result[key] = translate(result[key], ru)
     if f["Assessment"] == "Information":
         fields = f["Source"].split(" / ")[-1].split(", ")
+        if len(fields) == 1:
+            result["Description"] = translate(fields[0], ru) + (
+                " · нет данных" if ru else " · Not supplied"
+            )
         result["Source"] = (
             translate("Plan", ru) + " / " + ", ".join(translate(k, ru) for k in fields)
         )

@@ -135,7 +135,7 @@ def test_policies_survive_roundtrip_and_do_not_reset_cases_or_unrelated_tasks():
         active, budget_tolerance=None, runway_min="", margin_drop_limit=" "
     )
     assert restored == original
-    assert len(issues(restored)) == 9
+    assert len(issues(restored)) == 10
     assert sum(i["Category"] == "Arithmetic" for i in issues(restored).values()) == 5
 
 

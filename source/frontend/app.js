@@ -388,8 +388,17 @@ function run(op, data = {}, focus = "") {
           field.setAttribute("aria-invalid", "true");
           field.focus();
         }
-        $("#error").textContent = result.error;
-        $("#error").scrollIntoView({ block: "nearest" });
+        const alert = $("#error");
+        alert.textContent = result.error;
+        alert.scrollIntoView({ block: "nearest" });
+        // The sticky alert can cover a field that was visible before validation.
+        if (field === document.activeElement && modal.classList.contains("drawer")) {
+          const box = field.getBoundingClientRect();
+          if (box.bottom + 8 > alert.getBoundingClientRect().top ||
+              box.top < modal.querySelector(".sectionbar").getBoundingClientRect().bottom) {
+            field.scrollIntoView({ block: "center" });
+          }
+        }
       } else toast(result.error);
       return;
     }

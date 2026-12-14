@@ -11,8 +11,8 @@ import sysconfig
 import venv
 from pathlib import Path
 
-WHEEL = "project_auditor-3.0.2-py3-none-any.whl"
-SHA256 = "93f68c96698e4698aebdabd0c99dd4ef794b21e985521bef279572d347bf5030"
+WHEEL = "project_auditor-3.0.3-py3-none-any.whl"
+SHA256 = "ac10d6030e10243f73f2e68383df171b6420c2b65c74d7f3a1b14f761c350714"
 # Binary wheels only. Fail closed if a platform needs additional packages.
 RUNTIME = (
     "PySide6==6.12.1",
@@ -226,7 +226,7 @@ def pip_environment():
 def provision(target: Path, wheel: Path):
     if (
         not target.is_absolute()
-        or target.name != "3.0.2"
+        or target.name != "3.0.3"
         or target.parent.name != "Runtime"
     ):
         return 2

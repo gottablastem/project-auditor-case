@@ -10,31 +10,27 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from urllib.request import urlopen
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-WHEEL = "project_auditor-3.0.2-py3-none-any.whl"
-URL = (
-    "https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/"
-    + WHEEL
-)
-WHEEL_HASH = "93f68c96698e4698aebdabd0c99dd4ef794b21e985521bef279572d347bf5030"
+WHEEL = "project_auditor-3.0.3-py3-none-any.whl"
+WHEEL_HASH = "ac10d6030e10243f73f2e68383df171b6420c2b65c74d7f3a1b14f761c350714"
 WINDOWS = sys.platform == "win32"
 NATIVE = ROOT / "tools/native"
-NAME = "Project-Auditor-3.0.2-" + (
+NAME = "Project-Auditor-3.0.3-" + (
     "Windows-x64-Setup.exe" if WINDOWS else "macOS-arm64.dmg"
 )
 # Changes to the installer or its notices require rechecking the recipe.
 INPUTS = {
+    "tools/build_wheel.py": "9f6a448cda668e7640e2c8cbbeb8a19c5c3e35fa22fc0d2a1fe0f1819c65114a",
     "LICENSE": "93929002e3868a5b2d0fe7975e6b9ed1d0297d70a574f779af8274d5780f6c5d",
     "source/frontend/fonts/OFL": "7805ccc507e6dc0c0796f1afa4f03ad413a9d302a30a24f8dbeb1aeef07a6c17",
     "source/frontend/project-auditor.png": "b0537e00ef0c884e6c895cad9020d4d27307e51f8022c45700d554ba2fc17c45",
-    "tools/build_native.py": "c05f0e72ae69442c55dc3a231e9d900a7a2590541610e0ed06a0b33a8fa932ae",
-    "tools/native/prepare.py": "a96599338a1d2b9b7b7284fe6b8d14153106ffb940d8c094274e841dfc2e85b6",
-    "tools/native/NOTICE.txt": "24c901162aa089eae69f3c7ce5412ed609560a261e1cc3b1749795bca6ca7748",
-    "tools/native/windows.cs": "bdf0d55b518b905fd4f54dc890f088e34a6a7bd7c85bd7805cc32d1264c1bf16",
-    "tools/native/macos.m": "4ccfc973d5910a60a0f5024b2da0459c5b26efc73a3ea14a0f3ad52056cae9f5",
+    "tools/build_native.py": "c509a499338141f2165a9c81add204b2b43e0d337040984dd078a44a2e9a9f15",
+    "tools/native/prepare.py": "95c6461466202586f9004855f8623a17f425cd830660ac6bab9f5662cb5088c9",
+    "tools/native/NOTICE.txt": "8d7f47f8117b265447d7f92bbcc294bdfc481eca507f35fddfe09a9d4d6cd1c1",
+    "tools/native/windows.cs": "7619a127d6d120bbb4dfc24e8966f55f9f4a53cedfebfc38b6c51dee9fc0ee27",
+    "tools/native/macos.m": "703b6a0cb37f423c1fca1328b64e3330318bedc55d3a6faa78fec355ad0c9d6b",
 }
 
 
@@ -56,7 +52,7 @@ def run(label, *cmd, cwd=None, timeout=120):
     }
     try:
         proc = subprocess.run(
-            cmd, cwd=cwd, env=env, capture_output=True, timeout=timeout
+            cmd, check=False, cwd=cwd, env=env, capture_output=True, timeout=timeout
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise SystemExit(f"{label}: {type(exc).__name__}") from None
@@ -73,24 +69,31 @@ def wheel_for_setup(tmp):
             and digest(path.read_bytes()) == approved,
             f"Unexpected build input: {name}",
         )
-    try:
-        with urlopen(URL, timeout=45) as response:
-            payload = response.read(241535)
-    except OSError:
-        raise SystemExit("Unable to read the public release wheel") from None
-    require(
-        len(payload) == 241534 and digest(payload) == WHEEL_HASH, "Unexpected wheel"
+    # Build from this exact checkout before any release is public.
+    run(
+        "Build desktop wheel offline",
+        sys.executable,
+        "-I",
+        ROOT / "tools/build_wheel.py",
+        tmp,
+        cwd=tmp,
     )
     wheel = tmp / WHEEL
-    wheel.write_bytes(payload)
+    require(
+        wheel.is_file()
+        and not wheel.is_symlink()
+        and wheel.stat().st_size == 536513
+        and digest(wheel.read_bytes()) == WHEEL_HASH,
+        "Unexpected wheel",
+    )
     with ZipFile(wheel) as archive:
         require(
-            archive.testzip() is None and len(archive.namelist()) == 46,
+            archive.testzip() is None and len(archive.namelist()) == 48,
             "Wheel integrity",
         )
         for filename in archive.namelist():
             if (
-                filename.startswith("project_auditor-3.0.2.dist-info/")
+                filename.startswith("project_auditor-3.0.3.dist-info/")
                 or filename == "project_auditor/__main__.py"
             ):
                 continue
@@ -143,12 +146,22 @@ def verify_exe(package, resources):
         and ".pdb".encode("utf-16-le") not in binary.lower(),
         "Debug information found in setup executable",
     )
-    # The compiler embeds the five input files as unmodified CLR resources.
-    # The launcher's --verify also checks the resource count, names and hashes.
-    require(
-        all(binary.count(item.read_bytes()) == 1 for item in resources.values()),
-        "Windows resource mismatch",
-    )
+    verify_windows_resources(binary, resources)
+
+
+def verify_windows_resources(binary, resources):
+    # The wheel also contains both license texts. Count the four separate
+    # CLR resources outside the single intact wheel. --verify checks names
+    # and hashes on the running launcher as well.
+    wheel = resources["Wheel"].read_bytes()
+    before, found, after = binary.partition(wheel)
+    require(found and wheel not in after, "Missing or duplicate desktop wheel")
+    for name, path in resources.items():
+        if name != "Wheel":
+            data = path.read_bytes()
+            require(
+                before.count(data) + after.count(data) == 1, "Windows resource mismatch"
+            )
 
 
 def runtime_lock(tmp, wheel):

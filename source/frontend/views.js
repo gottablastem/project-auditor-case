@@ -229,9 +229,10 @@ function audit() {
   const matches = (scope) => entries.filter(
     (f) => scope === "All" || f.Assessment === t(scope),
   );
-  const rows = matches(filter);
   const options = ["All", "Confirmed", "Manual Review Required"];
   if (matches("Information").length) options.push("Information");
+  if (!options.includes(filter)) filter = "All";
+  const rows = matches(filter);
   const filters = options.map((k) => {
     const name = k === "All" ? t(k) : k === "Confirmed"
       ? L("Confirmed", "Подтверждённые")
@@ -461,6 +462,21 @@ function documents() {
       : "")
   );
 }
+function inactiveAssignments() {
+  const saved = state.inactiveAssignments;
+  if (!saved.length) return "";
+  return '<details class="inactiveAssignments"><summary>' +
+    L("Inactive assignments", "Неактивные назначения") + " · " + saved.length +
+    '</summary><div class="detail"><p>' +
+    L("Last assignment per removed check. Read-only and excluded from reports.",
+      "Последнее назначение по каждому снятому замечанию. Только для чтения, в отчёты не входит.") +
+    "</p>" + saved.map((a) =>
+      "<p><b>" + esc(a.Related) + "</b> · " + esc(t(a.Status)) + " · " + esc(t(a.Priority)) +
+      (a.Assignee ? "<br>" + esc(t("Assignee") + ": " + a.Assignee) : "") +
+      (a.Due ? "<br>" + esc(t("Due") + ": " + a.Due) : "") +
+      (a.Comment ? "<br>" + esc(t("Comment") + ": " + a.Comment) : "") + "</p>"
+    ).join("") + "</div></details>";
+}
 function actions() {
   const done = state.actions.filter((r) => r.Status === "Done").length;
   const rows = state.actions.map((a, i) => {
@@ -491,7 +507,7 @@ function actions() {
     (rows ? '<section class="taskSheet"><div class="taskHead" aria-hidden="true">' +
       ["Summary", "Priority", "Assignee", "Due", "Status"]
         .map((key) => "<div>" + esc(t(key)) + "</div>").join("") +
-      "</div>" + rows + "</section>" : empty())
+      "</div>" + rows + "</section>" : empty()) + inactiveAssignments()
   );
 }
 function reports() {

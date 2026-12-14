@@ -34,14 +34,18 @@ def test_missing_declarations(pilot):
         data.pop(k)
     w = pilot.change("project", data)
     view = w.analysis(False)
-    assert [i["Assessment"] for i in view["issues"] if i["Category"] == "Missing"] == [
-        "Information"
-    ]
-    assert len(view["actions"]) == 4
-    assert all(a["Related"] != "INFO-month1" for a in view["actions"])
-    assert "INFO-month1" in w.download("html", False).decode()
+    missing = [i for i in view["issues"] if i["Category"] == "Missing"]
+    assert {i["ID"] for i in missing} == {
+        "INFO-" + k
+        for k in ("business_sales", "consumer_sales", "revenue", "expenses", "margin")
+    }
+    assert len({i["Description"] for i in missing}) == len(missing) == 5
+    assert all(i["Assessment"] == "Information" for i in missing)
+    assert len(view["actions"]) == 5
+    assert all(not a["Related"].startswith("INFO-") for a in view["actions"])
+    assert "INFO-revenue" in w.download("html", False).decode()
     with pytest.raises(ValueError, match="Unknown task"):
-        w.change("task", {"id": "INFO-month1"})
+        w.change("task", {"id": "INFO-revenue"})
 
 
 @pytest.mark.parametrize(
@@ -76,7 +80,7 @@ def test_sections_and_encoding(pilot):
     rows = [i for i in v["issues"] if i["ID"].startswith("DOC-")]
     assert len({i["Description"] for i in rows}) == 7
     assert rows[0]["Source"] == "Документ DOCX / Резюме проекта"
-    assert len({a["Summary"] for a in v["actions"]}) == 15
+    assert len({a["Summary"] for a in v["actions"]}) == 16
 
 
 def test_reports_after_edit(pilot):
@@ -118,7 +122,7 @@ def test_import_identifier_is_scoped(pilot):
     )
     selected = w.download("jira", True, include_assignees=True)
     rows = list(csv.DictReader(StringIO(selected.decode("utf-8-sig"))))
-    assert len({r["Summary"] for r in rows}) == 9
+    assert len({r["Summary"] for r in rows}) == 10
     assert rows[2]["Assignee"] == address
     html = w.download("html", True)
     assert address.encode() not in html

@@ -9,6 +9,7 @@ from time import monotonic
 FORMATS = {".xlsx", ".docx", ".pdf"}
 TIMEOUT = 15
 NO_TEXT = 20
+MAX_RESULT_BYTES = 2_000_000
 
 
 class ImportRejected(ValueError):
@@ -26,8 +27,16 @@ def _command(ext):
     return [sys.executable, "-I", "-B", str(Path(__file__).resolve()), ext]
 
 
+def _checked_output(data):
+    if not 0 < len(data) <= MAX_RESULT_BYTES:
+        raise ImportRejected
+    return data
+
+
 def read_complex(ext, data, *, stop=None):
-    if ext not in FORMATS:
+    from .files import MAX_FILE_BYTES
+
+    if ext not in FORMATS or not 0 < len(data) <= MAX_FILE_BYTES:
         raise ImportRejected
     # Pass no project path, Python environment overrides or application tokens.
     # Interpreter, runtime and private temporary directory paths can identify the user.
@@ -50,13 +59,17 @@ def read_complex(ext, data, *, stop=None):
             result = subprocess.run(_command(ext), input=data, timeout=TIMEOUT, **args)
         else:
             result = _cancellable(_command(ext), data, stop, args)
-    except subprocess.TimeoutExpired as exc:
-        raise ImportRejected from exc
+    except (OSError, subprocess.TimeoutExpired):
+        # The command, paths and partial output are private. Raise outside
+        # the handler so neither __cause__ nor __context__ carries them.
+        result = None
+    if result is None:
+        raise ImportRejected
     if result.returncode == NO_TEXT:
         raise ImportRejected("No readable text")
-    if result.returncode or not 0 < len(result.stdout) <= 2_000_000:
+    if result.returncode:
         raise ImportRejected
-    return result.stdout
+    return _checked_output(result.stdout)
 
 
 def _cancellable(command, data, stop, args):
@@ -118,7 +131,7 @@ def _parse(ext):
 
 if __name__ == "__main__":
     try:
-        sys.stdout.buffer.write(_parse(sys.argv[1]))
+        sys.stdout.buffer.write(_checked_output(_parse(sys.argv[1])))
     except Exception as exc:
         # No traceback, private path or document text on either output stream.
         sys.exit(NO_TEXT if str(exc).startswith("No readable text.") else 1)

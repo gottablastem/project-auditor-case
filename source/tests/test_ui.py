@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import app
+from project_auditor import desktop_load, desktop_save
 
 # isort: split
 from PySide6.QtCore import QEventLoop, QTimer
@@ -89,7 +90,7 @@ def capture(w, name):
 def test_navigation(window):
     w = window
     ready(w)
-    assert evaluate(w, "state.issues.length") == 9
+    assert evaluate(w, "state.issues.length") == 10
     assert evaluate(w, "document.querySelectorAll('figure polyline').length") == 2
     perform(w, "document.querySelectorAll('#chart nav button')[2].click()")
     assert evaluate(w, "document.querySelectorAll('rect.bar').length") == 12
@@ -434,6 +435,58 @@ def test_linux_picker_leaves_shared_qt_history_intact(window, tmp_path):
         window.activateWindow()
         window.setFocus()
         pause()
+
+
+def test_real_qt_dotted_output_and_backup(window, tmp_path, monkeypatch):
+    """Drive the actual QFileDialog and WebChannel; only the test password is stubbed."""
+    import sys
+
+    if sys.platform != "linux" or app.QApplication.platformName() != "offscreen":
+        pytest.skip("This probe drives the Linux Qt widget dialog, not an OS portal")
+    w = window
+    ready(w)
+    source = w.bridge.source
+    folder = tmp_path / "project.v2"
+    folder.mkdir()
+    secret = "synthetic example password"
+    monkeypatch.setattr(w.bridge, "password", lambda *_: secret)
+    seen = []
+
+    def choose():
+        dialog = app.QApplication.activeModalWidget()
+        if isinstance(dialog, app.QMessageBox):
+            dialog.reject()
+        if not isinstance(dialog, app.QFileDialog):
+            return
+        dialog.setDirectory(str(folder))
+        editor = dialog.findChild(app.QLineEdit, "fileNameEdit")
+        if editor is None or len(seen) >= 2:
+            dialog.reject()
+            return
+        seen.append(dialog.selectedNameFilter())
+        editor.setText("отчёт 14.12")
+        dialog.accept()
+
+    timer = QTimer()
+    timer.timeout.connect(choose)
+    timer.start(40)
+    try:
+        perform(w, "run('write', {kind:'json'})")
+        perform(w, "run('backup', {includeDocument:true})")
+    finally:
+        timer.stop()
+        # The offscreen plugin has no window manager to restore keyboard focus.
+        w.activateWindow()
+        w.setFocus()
+        pause()
+    assert len(seen) == 2 and "*.json" in seen[0] and "*.audit" in seen[1]
+    data = (folder / "отчёт 14.12.json").read_bytes()
+    assert app.Project.model_validate_json(data) == w.bridge.workspace.project
+    backup = (folder / "отчёт 14.12.audit").read_bytes()
+    assert app.vault.unseal(backup, secret) == w.bridge.workspace
+    assert len(list(folder.iterdir())) == 2
+    assert w.bridge.source is source and w.bridge.saving is None
+    assert not evaluate(w, "JSON.stringify(state).includes('отчёт 14.12')")
 
 
 def test_native_save_and_open(window, tmp_path, monkeypatch):
@@ -1989,10 +2042,10 @@ def test_slow_import_remains_responsive_and_cancels(
         assert ext == ".docx" and data == b"fixture bytes"
         started.set()
         if stop.wait(4):
-            raise app.ImportStopped
+            raise desktop_load.ImportStopped
         raise AssertionError("Cancellation was never delivered")
 
-    monkeypatch.setattr(app, "read_complex", slow_parser)
+    monkeypatch.setattr(desktop_load, "read_complex", slow_parser)
     monkeypatch.setattr(
         app.QFileDialog, "getOpenFileName", lambda *args: (str(source), "")
     )
@@ -2264,13 +2317,13 @@ def test_overwrite_detects_changed_ciphertext_even_with_same_file_metadata(
 
     w = preference_window
     worker_threads = []
-    digest = app.ciphertext_digest
+    digest = desktop_save.ciphertext_digest
 
     def observed_digest(*args):
         worker_threads.append(get_ident())
         return digest(*args)
 
-    monkeypatch.setattr(app, "ciphertext_digest", observed_digest)
+    monkeypatch.setattr(desktop_save, "ciphertext_digest", observed_digest)
     password = "temporary synthetic password"
     sample = w.bridge.workspace
     path = tmp_path / "synthetic-private.audit"
@@ -2457,7 +2510,7 @@ def test_failed_write_keeps_close_deferred_error_visible(
         assert finish.wait(5)
         raise OSError("private name must not show")
 
-    monkeypatch.setattr(app, "atomic_write", fail)
+    monkeypatch.setattr(desktop_save, "atomic_write", fail)
     monkeypatch.setattr(
         w.bridge, "password", lambda *args: "temporary synthetic password"
     )
@@ -2508,11 +2561,11 @@ def test_pdf_verification_runs_off_gui_and_preserves_output_on_failure(
         flags.append(QThread.currentThread() != gui_thread)
         entered.set()
         assert finish.wait(5)
-        raise app.BriefFontError
+        raise desktop_save.BriefFontError
 
     with monkeypatch.context() as patch:
         patch.setattr(app, "paint_brief", paint_on_gui)
-        patch.setattr(app, "verify_brief", verify_off_gui)
+        patch.setattr(desktop_save, "verify_brief", verify_off_gui)
         patch.setattr(app.QFileDialog, "getSaveFileName", lambda *args: (str(file), ""))
         try:
             evaluate(w, "run('write', {kind:'pdf'})")
@@ -3082,4 +3135,84 @@ def test_paging_preserves_the_active_inspector_opener(preference_window):
         """document.activeElement === $('.inspector [data-do=finding]') &&
            document.activeElement.dataset.arg === $('.ledgerRow[aria-current]').dataset.arg &&
            document.activeElement.matches(':focus-visible')""",
+    )
+
+
+def test_reported_month_limits_plan_and_preserves_input(preference_window):
+    w = preference_window
+    perform(w, "run('actual',{month:8,inputs:state.actuals[1]})")
+    original = w.bridge.workspace
+    for ru, width in ((True, 800), (False, 390)):
+        resize_viewport(w, width, 600)
+        perform(w, f"ru={str(ru).lower()}; run('view')")
+        perform(
+            w,
+            "editor('project');$('[name=months]').value='6';$('form').requestSubmit()",
+        )
+        assert evaluate(
+            w,
+            """modal.open && document.activeElement === $('[name=months]') &&
+                $('[name=months]').getAttribute('aria-invalid') === 'true' &&
+                $('[name=months]').value === '6' && $('#error').textContent.includes('8') &&
+                $('[name=months]').getBoundingClientRect().bottom <= $('#error').getBoundingClientRect().top""",
+        )
+        assert w.bridge.workspace is original and w.bridge.dirty
+        perform(w, "modal.close()")
+    perform(
+        w, "editor('project');$('[name=months]').value='8';$('form').requestSubmit()"
+    )
+    assert evaluate(
+        w,
+        "!modal.open && state.months.length===8 && state.comparisons.at(-1).Month===8",
+    )
+    perform(w, "navigate(9);$('[data-do=cohort][data-arg=B2B]').click()")
+    perform(w, "$('[data-do=forgetCohort]').click();$('[data-do=clearCohort]').click()")
+    assert evaluate(
+        w,
+        """(() => {
+            const rows = [...$('.economicsSheet tbody').rows];
+            const amount = k => rows.find(r => r.cells[0].textContent===t(k)).cells[1].textContent;
+            return !state.cohorts.B2B && amount('MRR')===money(9000) &&
+                amount('ARR')===money(108000) && amount('CAC')==='N/A' && amount('LTV')==='N/A';
+        })()""",
+    )
+
+
+def test_month_one_assignment_stays_out_of_missing_data(preference_window):
+    w = preference_window
+    resize_viewport(w, 1320, 800)
+    perform(
+        w,
+        """navigate(5);
+        $('[data-do=task][data-arg="2"]').click();
+        $('[name=Comment]').value='<b>Not HTML</b>';
+        $('form').requestSubmit()""",
+    )
+    perform(
+        w,
+        """navigate(1);editor('project');
+        $('[name=revenue]').value='';$('form').requestSubmit()""",
+    )
+    assert evaluate(w, "state.issues.some(f=>f.ID==='INFO-revenue')")
+    perform(w, "$('[data-do=filter][data-arg=Information]').click()")
+    assert evaluate(
+        w,
+        """$('.ledgerRow').title === 'INFO-revenue' &&
+        !$('.inspector [data-do=task]')""",
+    )
+    perform(
+        w,
+        """editor('project');$('[name=revenue]').value='15000';$('form').requestSubmit()""",
+    )
+    assert evaluate(
+        w,
+        """filter==='All' && !!$('.ledgerRow[title=FIN-revenue]') &&
+        state.actions.some(a=>a.Related==='FIN-revenue' && !a.Comment && a.Status==='To Do')""",
+    )
+    perform(w, "navigate(5);$('.inactiveAssignments summary').click()")
+    assert evaluate(
+        w,
+        """$('.inactiveAssignments').open &&
+        $('.inactiveAssignments').innerText.includes('<b>Not HTML</b>') &&
+        !$('.inactiveAssignments button') && !$('.inactiveAssignments .item')""",
     )

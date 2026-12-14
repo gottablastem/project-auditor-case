@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from .scenario_analysis import defaults, effective, q, ratio, simulate
 
 
@@ -43,25 +45,23 @@ def audit(p, *, projection=None):
         expenses=m["Expenses"],
         margin=ratio(m["Gross"], m["Revenue"]),
     )
-    missing = [k for k, v in checks.items() if getattr(p, k) is None and v is not None]
-    if missing:
-        notice = finding(
-            "FIN-" + missing[0] if len(missing) == 1 else "INFO-month1",
-            "Missing",
-            "Info",
-            "Month-one figures not supplied",
-            "Plan",
-            None,
-            None,
-            "Some figures could not be reconciled",
-            "Supply declarations if available",
-        )
-        notice["Assessment"] = "Information"
-        notice["Source"] = "Plan / " + ", ".join(missing)
-        yield notice
     for k, v in checks.items():
         a = getattr(p, k)
         if a is None:
+            if v is not None:
+                notice = finding(
+                    "INFO-" + k,
+                    "Missing",
+                    "Info",
+                    "Month-one figures not supplied",
+                    "Plan / " + k,
+                    None,
+                    None,
+                    "Some figures could not be reconciled",
+                    "Supply declarations if available",
+                )
+                notice["Assessment"] = "Information"
+                yield notice
             continue
         if k == "margin" and v is None:
             yield finding(
@@ -76,7 +76,15 @@ def audit(p, *, projection=None):
                 "Check revenue or leave the margin blank",
                 manual=True,
             )
-        elif a != v:
+            continue
+        # Always compare money at the model's hundredth of a base unit.
+        # Percentages may be declared to 0, 1 or 2 places. Round the original
+        # ratio once, not its displayed value (66.645 → 66.6, not 66.7).
+        if k == "margin":
+            places = min(2, max(0, -Decimal(a).as_tuple().exponent))
+            if a == ratio(m["Gross"], m["Revenue"], quantum=Decimal(1).scaleb(-places)):
+                continue
+        if a != v:
             yield finding(
                 "FIN-" + k,
                 "Arithmetic",
@@ -104,6 +112,21 @@ def audit(p, *, projection=None):
         )
 
     if (
+        p.business_sales is not None
+        and p.consumer_sales is not None
+        and p.revenue is not None
+    ):
+        subtotal = p.business_sales + p.consumer_sales
+        if p.revenue != subtotal:
+            yield flag(
+                "revenue_subtotal",
+                "Declared revenue vs B2B + B2C",
+                p.revenue,
+                subtotal,
+                "The submitted channel amounts do not add up to the declared total",
+                "Check both channel amounts and the declared revenue",
+            )
+    if (
         p.ledger_total is not None
         and p.expenses is not None
         and p.ledger_total != p.expenses
@@ -115,6 +138,22 @@ def audit(p, *, projection=None):
             p.expenses,
             "Inconsistent spending reports",
             "Reconcile both statements",
+        )
+    # When the declared expenses match either endpoint, FIN-expenses or
+    # CTL-ledger_mismatch already reports this exact pair. With no declaration
+    # (or three different amounts) the ledger needs its own model comparison.
+    if (
+        p.ledger_total is not None
+        and p.ledger_total != m["Expenses"]
+        and p.expenses not in (p.ledger_total, m["Expenses"])
+    ):
+        yield flag(
+            "ledger_calculation",
+            "Ledger vs calculated expenses",
+            p.ledger_total,
+            m["Expenses"],
+            "The ledger differs from month-one operating expenses",
+            "Check variable and fixed costs against the ledger, excluding investment",
         )
     # Tolerance governs escalation only. Keep the approved cap and full
     # deviation visible, including when a zero budget has unplanned spend.

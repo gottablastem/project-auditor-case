@@ -2,7 +2,7 @@
 
 [Install and run](README.md#run-locally) · [Sample files](source/src/project_auditor/sample/)
 
-The examples use the synthetic **Team Workspace** project and USD. Use the built-in sample for the full review. Importing the project JSON alone loads the plan without the sample’s actuals, brief or risk register.
+This guide follows the [current source](README.md#run-the-latest-source-instead). The examples use the synthetic **Team Workspace** project and USD. Use the built-in sample for the full review. Importing the project JSON alone loads the plan without the sample’s actuals, brief or risk register.
 
 ## 1. Bring in a plan
 
@@ -20,7 +20,7 @@ CSV and XLSX accept up to 50 columns with unique names. JSON and CSV files must 
 
 ## 2. Check the first month
 
-Open **Financial Audit**. Select a row to compare the submitted amount with the model. The difference is **submitted minus calculated**. The sample uses the same price and variable cost for both sales channels.
+Open **Financial Audit**. In the **Revenue · Month 1** row, the difference is **submitted minus calculated**. Both sales channels use the same price and variable cost in the sample.
 
 | Calculation | Month one (USD) |
 |:---|---:|
@@ -32,7 +32,14 @@ Open **Financial Audit**. Select a row to compare the submitted amount with the 
 
 Operating expenses include variable costs, payroll, overhead and marketing. The launch investment reduces cash once, outside operating expenses.
 
+**Revenue subtotal** compares the stated total with the two submitted lines: 15,000 − (9,500 + 5,100) = 400. This explains part of the 600 difference against the model. The remaining 200 comes from the two line items.
+
+- **Rounding:** the app checks money to 0.01 in the plan currency before conversion. It rounds the gross margin once, half up, to the 0, 1 or 2 decimal places you supplied. For example, 66.7% matches a calculated 66.666…%, while 66.70% does not. Margin differences are in percentage points.
+- **Ledger:** the app compares the ledger with declared expenses. If the declaration is missing or all three amounts differ, it also checks the ledger against the model. It reports each mismatch once. Missing declarations are informational and do not create tasks.
+
 In **Plan vs actual**, the sign convention is **reported minus planned**. In [month 01](source/src/project_auditor/sample/actuals.json), revenue is 830 below plan and expenses are 320 above plan. Operating profit therefore falls short by 1,150.
+
+Changing the plan keeps reported months intact. The sample has results through month 3, so you can shorten its 12-month forecast to 3 months, but not to 2.
 
 ## 3. Check supporting evidence
 
@@ -40,7 +47,7 @@ Open **Document Review** and inspect the [sample brief](source/src/project_audit
 
 For another document, choose **Select PDF, DOCX or TXT**. Use searchable text and run OCR on scans first. PDFs are limited to 100 pages. The line numbers refer to extracted text, so check the match against the original.
 
-In **Review history**, choose **Record review** before changing assumptions. A checkpoint lets you compare findings later. It cannot restore earlier inputs. Changes to a finding can reset its task assignment.
+In **Review history**, choose **Record review** before changing assumptions. A checkpoint lets you compare findings later. It cannot restore earlier inputs. Changes to a finding can reset its task assignment. For a resolved first-month check, look for its last saved assignment under **Action Tracker → Inactive assignments**. It is read-only and excluded from reports.
 
 ## 4. Save, back up and restore
 

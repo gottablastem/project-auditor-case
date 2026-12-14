@@ -1,7 +1,7 @@
 """Build per-user Windows / macOS launchers. No downloads or dependency bundling.
 
 Use on the target OS: python tools/build_native.py /path/to/release.whl empty-dir
-Only the published 3.0.2 wheel is accepted. Requires the system Windows .NET
+Only the verified 3.0.3 wheel is accepted. Requires the system Windows .NET
 Framework compiler/PowerShell or Apple command line developer tools.
 """
 
@@ -17,10 +17,10 @@ import zipfile
 from pathlib import Path
 
 NATIVE = Path(__file__).resolve().with_name("native")
-WHEEL = "project_auditor-3.0.2-py3-none-any.whl"
-SHA256 = "93f68c96698e4698aebdabd0c99dd4ef794b21e985521bef279572d347bf5030"
-WINDOWS = "Project-Auditor-3.0.2-Windows-x64-Setup.exe"
-MACOS = "Project-Auditor-3.0.2-macOS-arm64.dmg"
+WHEEL = "project_auditor-3.0.3-py3-none-any.whl"
+SHA256 = "ac10d6030e10243f73f2e68383df171b6420c2b65c74d7f3a1b14f761c350714"
+WINDOWS = "Project-Auditor-3.0.3-Windows-x64-Setup.exe"
+MACOS = "Project-Auditor-3.0.3-macOS-arm64.dmg"
 RESOURCES = {
     "Wheel": WHEEL,
     "Bootstrap": "prepare.py",
@@ -54,14 +54,14 @@ def payload(wheel, stage):
         wheel.name != WHEEL
         or wheel.is_symlink()
         or not wheel.is_file()
-        or wheel.stat().st_size != 241534
+        or wheel.stat().st_size != 536513
         or digest(wheel) != SHA256
     ):
-        raise ValueError("Expected the original Project Auditor 3.0.2 desktop wheel")
+        raise ValueError("Expected the original Project Auditor 3.0.3 desktop wheel")
     shutil.copyfile(wheel, stage / WHEEL)
     with zipfile.ZipFile(stage / WHEEL) as archive:
         for member, output in (
-            ("project_auditor-3.0.2.dist-info/licenses/LICENSE", "LICENSE"),
+            ("project_auditor-3.0.3.dist-info/licenses/LICENSE", "LICENSE"),
             ("project_auditor/frontend/fonts/OFL", "OFL"),
             ("project_auditor/frontend/project-auditor.png", "icon.png"),
         ):
@@ -163,8 +163,8 @@ def macos(stage):
         "CFBundleIconFile": "ProjectAuditor.icns",
         "CFBundleExecutable": executable.name,
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "3.0.2",
-        "CFBundleVersion": "3.0.2",
+        "CFBundleShortVersionString": "3.0.3",
+        "CFBundleVersion": "3.0.3",
         "LSMinimumSystemVersion": "14.0",
         "NSHighResolutionCapable": True,
     }

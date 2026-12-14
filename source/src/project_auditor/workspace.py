@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, NamedTuple, get_args
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from .corporate import Procedure
 from .currency import CODES, MONEY, Exchange
@@ -65,6 +65,33 @@ class Assignment(Record):
     Updated: datetime | None = None
 
 
+# Retain the latest unavailable assignment for each month-one check in the
+# existing encrypted map. This prefix is never produced by an audit rule.
+_INACTIVE = "INACTIVE:"
+_MONTH_ONE = (
+    "FIN-business_sales",
+    "FIN-consumer_sales",
+    "FIN-revenue",
+    "FIN-expenses",
+    "FIN-margin",
+    "CTL-revenue_subtotal",
+    "CTL-ledger_calculation",
+    "CTL-ledger_mismatch",
+)
+
+
+def _inactive_assignments(saved, active):
+    # Older files may hold an assignment for a discrepancy that now falls
+    # within the declaration's rounding precision. Never reactivate it.
+    inactive = {}
+    for key in _MONTH_ONE:
+        if key in saved and key not in active:
+            inactive[key] = saved[key]
+        elif _INACTIVE + key in saved:
+            inactive[key] = saved[_INACTIVE + key]
+    return inactive
+
+
 class _Review(NamedTuple):
     """Short-lived values for one operation. Never retained on the workspace."""
 
@@ -88,6 +115,21 @@ class Workspace(Record):
     cohorts: dict[Literal["B2B", "B2C"], Cohort] = Field(default_factory=dict)
     actuals: dict[int, Actual] = Field(default_factory=dict)
     history: list[Checkpoint] = Field(default_factory=list, max_length=50)
+
+    @field_validator("actuals", mode="before")
+    @classmethod
+    def validate_actual_keys(cls, values):
+        # JSON object keys are strings. Reject aliases before integer coercion
+        # can merge distinct entries (for example 1, "1" or "01").
+        if not isinstance(values, dict):
+            return values
+        actuals = {}
+        for key, row in values.items():
+            month = _row_index(key)
+            if str(month) != str(key) or month in actuals:
+                raise ValueError("Invalid reported month")
+            actuals[month] = row
+        return actuals
 
     @model_validator(mode="after")
     def consistent(self):
@@ -299,8 +341,14 @@ class Workspace(Record):
             checked = new._evaluate()
             if new.saved:
                 old = {f["ID"]: f for f in self.findings()[1]}
-                keep = {f["ID"] for f in checked.issues if old.get(f["ID"]) == f}
-                new.saved = {k: v for k, v in new.saved.items() if k in keep}
+                current = {f["ID"]: f for f in checked.issues}
+                inactive = _inactive_assignments(new.saved, old.keys() & current.keys())
+                new.saved = {
+                    k: v
+                    for k, v in new.saved.items()
+                    if k in current and old.get(k) == current[k]
+                }
+                new.saved.update({_INACTIVE + k: v for k, v in inactive.items()})
         return new, checked
 
     def analysis(self, ru):
@@ -423,6 +471,12 @@ class Workspace(Record):
             models=models,
             issues=output,
             actions=actions,
+            inactiveAssignments=[
+                dict(Related=k, **v.model_dump())
+                for k, v in _inactive_assignments(
+                    self.saved, {a["Related"] for a in actions}
+                ).items()
+            ],
             sections=presence,
             brief=translate(self.brief_name, ru).replace("Document ", "Документ ")
             if ru
@@ -525,11 +579,16 @@ class Workspace(Record):
             }
             for r in view["risks"]
         ]
+        notes.append(
+            "Если каждая единица — месячная подписка, MRR равен выручке первого месяца, ARR = MRR × 12. Для разовых продаж это не прогноз повторных оплат."
+            if ru
+            else "If each unit is a monthly subscription, MRR is month-one revenue and ARR is MRR × 12. This does not predict repeat sales for one-off purchases."
+        )
         if self.cohorts:
             notes.append(
-                "MRR по первому месяцу. LTV по маржинальному доходу при постоянном оттоке."
+                "LTV рассчитан по маржинальному доходу при постоянном оттоке."
                 if ru
-                else "Month-one MRR. Contribution LTV assumes constant churn."
+                else "Contribution LTV assumes constant churn."
             )
         if self.actuals:
             notes.append(

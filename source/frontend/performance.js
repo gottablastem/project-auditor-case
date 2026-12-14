@@ -324,13 +324,13 @@ function economicsView() {
       .join("") +
     "</div><p>" +
     L(
-      "Month one. For subscriptions enter acquisition spend, new accounts and monthly churn. These assumptions do not change operating expenses or net growth.",
-      "Первый месяц. Для подписок укажите затраты на привлечение, число новых клиентов и отток. Эти допущения не меняют расходы и чистый рост продаж.",
+      "If each unit is a monthly subscription, MRR is month-one revenue and ARR is MRR × 12. These figures do not predict repeat sales for one-off purchases.",
+      "Если каждая единица — месячная подписка, MRR равен выручке первого месяца, ARR = MRR × 12. Для разовых продаж это не прогноз повторных оплат.",
     ) +
     "</p><p>" +
     L(
-      "LTV is unit contribution divided by monthly churn. ARR annualizes month one. Both assume one subscription per billed unit.",
-      "LTV — маржа на единицу, делённая на долю оттока. ARR — выручка первого месяца × 12. Одна оплаченная единица соответствует одной подписке.",
+      "CAC is acquisition spend per new account. LTV is unit contribution divided by monthly churn. These inputs do not change costs or growth.",
+      "CAC — затраты на привлечение одного клиента. LTV — маржа на единицу, делённая на долю месячного оттока. Эти параметры не меняют расходы и рост.",
     ) +
     "</p>" +
     btn("project", L("Edit plan", "Изменить план")) + "</aside></div>"

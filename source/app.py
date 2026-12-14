@@ -5,10 +5,9 @@ import json
 import os
 import secrets
 import sys
-from dataclasses import dataclass
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
-from threading import Event
 
 from pydantic import ValidationError
 
@@ -17,19 +16,11 @@ from project_auditor.currency import input_rate
 from project_auditor.desktop_security import (
     FileSelectionError,
     choose_file,
-    ciphertext_digest,
     configure_renderer,
-    read_versioned,
     selected_file,
 )
-from project_auditor.document_review import extract
-from project_auditor.files import MAX_FILE_BYTES, MAX_RECORD_BYTES, project
-from project_auditor.import_worker import (
-    FORMATS,
-    ImportRejected,
-    ImportStopped,
-    read_complex,
-)
+from project_auditor.files import MAX_RECORD_BYTES
+from project_auditor.import_worker import ImportRejected, read_complex
 from project_auditor.language import EN, FIELDS, RU, translate
 from project_auditor.models import Project
 from project_auditor.preferences import Preferences
@@ -41,8 +32,6 @@ from PySide6.QtCore import (
     QFile,
     QIODevice,
     QObject,
-    QRunnable,
-    QSaveFile,
     QSettings,
     Qt,
     QThreadPool,
@@ -70,7 +59,28 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
-from project_auditor.briefing import BriefFontError, briefing, paint_brief, verify_brief
+from project_auditor.briefing import briefing, paint_brief
+from project_auditor.desktop_load import (
+    LoadWork,
+    ProjectSource,
+    imported_workspace,
+    load_bytes,
+    record_load_failure,
+    response,
+)
+from project_auditor.desktop_save import (
+    EXTENSIONS,
+    DestinationExists,
+    ExportOverwrite,
+    PartialOverwrite,
+    PdfPreparation,
+    ProjectChanged,
+    RestoredBackupOverwrite,
+    SaveWork,
+    has_document,
+    output_path,
+    save_error,
+)
 
 configure_renderer(os.environ)
 ROOT = Path(__file__).resolve().parent
@@ -110,378 +120,6 @@ class Page(QWebEnginePage):
 
 class Cancelled(Exception):
     pass
-
-
-def response(workspace, dirty, ru, restricted, view=None):
-    if view is None:
-        view = workspace.analysis(ru)
-    view["restricted"] = restricted
-    view["presets"] = corporate.presets(ru)
-    view["procedure"] = (
-        workspace.procedure.model_dump() if workspace.procedure else None
-    )
-    # WebChannel carries a JSON string, not an inline script.
-    return json.dumps(
-        dict(view=view, dirty=dirty),
-        default=str,
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
-
-
-def load_bytes(file, op, restricted):
-    ext = file.suffix.lower()
-    limit = vault.LIMIT if op == "open" else MAX_FILE_BYTES
-    if op == "import" and ext in (".json", ".csv"):
-        limit = MAX_RECORD_BYTES
-    try:
-        return read_versioned(file, limit, restricted)
-    except FileSelectionError as exc:
-        raise ImportRejected from exc
-
-
-def imported_workspace(file, op, current, data, stop=None, ru=None):
-    ext = file.suffix.lower()
-
-    def parse():
-        return read_complex(ext, data, stop=stop) if stop else read_complex(ext, data)
-
-    if op == "import":
-        if ext == ".xlsx":
-            return Workspace.create(Project.model_validate_json(parse())), None
-        if ext not in (".json", ".csv"):
-            raise ImportRejected
-        return Workspace.create(project(file.name, data)), None
-    if ext not in (".pdf", ".docx", ".txt"):
-        raise ImportRejected
-    text = parse().decode() if ext in FORMATS else extract(file.name, data)
-    document = {"name": "Document " + ext[1:].upper(), "text": text}
-    if ru is None:
-        return current.change("document", document), None
-    return current.change_for_display("document", document, ru)
-
-
-class LoadSignals(QObject):
-    done = Signal(object, str)
-
-
-@dataclass(frozen=True, slots=True, repr=False)
-class ProjectSource:
-    """A native-only revision of the active encrypted file, never a password or key."""
-
-    path: Path
-    version: tuple[int, int, int, int]
-    digest: bytes
-    restored: bool = False
-
-
-class LoadWork(QRunnable):
-    """One bounded import, with no GUI access, from selection through review."""
-
-    def __init__(
-        self,
-        file,
-        op,
-        current,
-        ru,
-        restricted,
-        encrypted=None,
-        password=None,
-        version=None,
-    ):
-        super().__init__()
-        self.setAutoDelete(False)
-        self.signals = LoadSignals()
-        self.file, self.op, self.current = file, op, current
-        self.ru, self.restricted = ru, restricted
-        self.stop = Event()
-        self.encrypted, self.password = encrypted, password
-        self.version = version
-        self.source = None
-
-    def error(self, en, ru):
-        return json.dumps({"error": ru if self.ru else en}, ensure_ascii=False)
-
-    def run(self):
-        candidate = None
-        try:
-            if self.stop.is_set():
-                raise ImportStopped
-            if self.encrypted is not None:
-                candidate = vault.unseal(self.encrypted, self.password)
-                self.source = ProjectSource(
-                    self.file,
-                    self.version,
-                    sha256(self.encrypted).digest(),
-                    restored=self.op == "restore",
-                )
-                view = None
-            else:
-                data, _ = load_bytes(self.file, self.op, self.restricted)
-                if self.stop.is_set():
-                    raise ImportStopped
-                candidate, view = imported_workspace(
-                    self.file, self.op, self.current, data, self.stop, self.ru
-                )
-            if self.stop.is_set():
-                raise ImportStopped
-            result = response(
-                candidate, self.op != "open", self.ru, self.restricted, view
-            )
-        except ImportStopped:
-            candidate = None
-            result = '{"cancelled":true}'
-        except Exception as exc:
-            if self.encrypted is not None:
-                result = self.error(
-                    "Could not open the project. Check the password and file integrity.",
-                    "Не удалось открыть проект. Проверьте пароль и целостность файла.",
-                )
-            elif isinstance(exc, ImportRejected) and str(exc).startswith(
-                "No readable text"
-            ):
-                result = self.error(
-                    "No readable text. Run OCR locally before importing a scan.",
-                    "Нет читаемого текста. Сначала распознайте скан локально (OCR).",
-                )
-            elif str(exc) == "Too many document findings":
-                result = self.error(
-                    "More than 1,000 document findings. Review a smaller section.",
-                    "Более 1 000 замечаний к документу. Проверьте меньший фрагмент.",
-                )
-            else:
-                result = self.error(
-                    "Import rejected. Check the file format and limits. Use a static copy without active content.",
-                    "Импорт отклонён. Проверьте формат и ограничения. Используйте копию без активного содержимого.",
-                )
-            candidate = None
-        finally:
-            self.password = self.encrypted = None
-        self.signals.done.emit(candidate, result)
-
-
-class PartialOverwrite(Exception):
-    """A filtered export must not replace the active project file."""
-
-
-class RestoredBackupOverwrite(Exception):
-    """Restoring loads a working copy, not permission to replace its backup."""
-
-
-class ExportOverwrite(Exception):
-    """The source is encrypted regardless of its original filename suffix."""
-
-
-class ProjectChanged(Exception):
-    """Another writer changed the active project since it was read or saved."""
-
-
-def has_document(current):
-    return bool(
-        current.brief_text
-        or current.brief_name
-        or any(key.startswith("DOC-") for key in current.saved)
-    )
-
-
-def snapshot(current, include_document):
-    if not include_document and has_document(current):
-        return current.change("document", {"name": "", "text": ""})
-    return current
-
-
-def atomic_write(target, previous, payload, restricted, expected_digest=None):
-    # A password prompt or report generation may take time. If the
-    # destination changed while waiting, require a fresh selection.
-    if selected_file(target, restricted) != previous:
-        raise FileSelectionError
-    file = QSaveFile(str(target))
-    file.setDirectWriteFallback(False)
-    if not file.open(QIODevice.WriteOnly):
-        raise OSError
-    try:
-        if os.name == "posix" and not file.setPermissions(
-            QFile.Permission.ReadOwner | QFile.Permission.WriteOwner
-        ):
-            raise OSError
-        if file.write(payload) != len(payload):
-            raise OSError
-        # Coarse timestamps alone cannot distinguish same-size saves. Verify
-        # the active file on the worker, then recheck its name just before commit.
-        if (
-            expected_digest is not None
-            and ciphertext_digest(target, previous) != expected_digest
-        ):
-            raise ProjectChanged
-        if selected_file(target, restricted) != previous or not file.commit():
-            raise OSError
-    except (OSError, FileSelectionError, ProjectChanged):
-        file.cancelWriting()
-        raise
-    version = selected_file(target, restricted)
-    if version is None or version[2] != len(payload):
-        raise FileSelectionError
-    return version
-
-
-def write_snapshot(target, previous, payload, restricted, expected_digest):
-    version = atomic_write(target, previous, payload, restricted, expected_digest)
-    digest = sha256(payload).digest()
-    # Do not accept another writer's revision as our own after the rename.
-    if (
-        ciphertext_digest(target, version) != digest
-        or selected_file(target, restricted) != version
-    ):
-        raise ProjectChanged
-    return ProjectSource(target, version, digest)
-
-
-def save_error(exc, backup, ru):
-    if isinstance(exc, PartialOverwrite):
-        en, russian = (
-            "The original is unchanged. Choose a new name for a copy without document text and tasks.",
-            "Исходный файл не изменён. Сохраните копию без текста документа и задач под другим именем.",
-        )
-    elif isinstance(exc, RestoredBackupOverwrite):
-        en, russian = (
-            "Save the restored project under a new name to keep the backup.",
-            "Сохраните восстановленный проект под другим именем, чтобы оставить резервную копию.",
-        )
-    elif isinstance(exc, ExportOverwrite):
-        en, russian = (
-            "An unencrypted export cannot replace the open project. Choose a new name.",
-            "Нельзя заменить открытый проект незашифрованным файлом. Выберите другое имя.",
-        )
-    elif isinstance(exc, ProjectChanged):
-        en, russian = (
-            "The project file changed outside this window. Save your changes under a new name.",
-            "Файл проекта изменился вне этого окна. Сохраните изменения под другим именем.",
-        )
-    elif isinstance(exc, BriefFontError):
-        en, russian = (
-            "Cannot render readable PDF text. Check system fonts or export HTML.",
-            "Не удалось отобразить текст PDF. Проверьте системные шрифты или сохраните отчёт в HTML.",
-        )
-    elif str(exc) == "Password mismatch":
-        en, russian = (
-            "Enter the same nonblank password twice (12+ characters).",
-            "Дважды введите один и тот же пароль от 12 символов, не только пробелы.",
-        )
-    elif str(exc) == "Restricted export":
-        en, russian = (
-            "Restricted mode: save an encrypted project instead.",
-            "В ограниченном режиме доступно только зашифрованное сохранение.",
-        )
-    elif backup and isinstance(exc, FileExistsError):
-        en, russian = (
-            "Backups never overwrite a file. Choose a new name.",
-            "Резервная копия не заменяет файл. Выберите новое имя.",
-        )
-    elif backup:
-        en, russian = (
-            "Backup not verified. Check storage and retry with a new filename.",
-            "Копия не проверена. Проверьте папку и повторите с новым именем.",
-        )
-    else:
-        en, russian = (
-            "Could not save. Check the destination, file size and write permissions.",
-            "Не удалось сохранить файл. Проверьте папку, размер файла и права на запись.",
-        )
-    return json.dumps({"error": russian if ru else en}, ensure_ascii=False)
-
-
-class PdfPreparation(QRunnable):
-    """Prepare data without touching Qt fonts, devices or widgets."""
-
-    def __init__(self, workspace, ru):
-        super().__init__()
-        self.setAutoDelete(False)
-        self.signals = LoadSignals()
-        self.workspace, self.ru = workspace, ru
-
-    def run(self):
-        try:
-            self.signals.done.emit(self.workspace.analysis(self.ru), "")
-        except Exception as exc:
-            self.signals.done.emit(None, save_error(exc, False, self.ru))
-
-
-class SaveWork(QRunnable):
-    """Keep passwords and filesystem operations in the native process."""
-
-    def __init__(
-        self,
-        path,
-        previous,
-        workspace,
-        password,
-        backup,
-        include,
-        dirty,
-        ru,
-        restricted,
-        kind,
-        include_assignees,
-        expected_digest,
-    ):
-        super().__init__()
-        self.setAutoDelete(False)
-        self.signals = LoadSignals()
-        self.kind, self.include_assignees = kind, include_assignees
-        self.pdf_payload = None
-        self.saved_source = None
-        self.expected_digest = expected_digest
-        self.path, self.previous, self.workspace, self.password = (
-            path,
-            previous,
-            workspace,
-            password,
-        )
-        self.backup, self.include, self.dirty, self.ru, self.restricted = (
-            backup,
-            include,
-            dirty,
-            ru,
-            restricted,
-        )
-
-    def run(self):
-        dirty = None
-        try:
-            candidate = self.workspace
-            if self.kind == "audit":
-                candidate = snapshot(self.workspace, self.include)
-                if self.backup:
-                    vault.backup(self.path, candidate, self.password)
-                else:
-                    blob = vault.seal(candidate, self.password)
-                    source = write_snapshot(
-                        self.path,
-                        self.previous,
-                        blob,
-                        self.restricted,
-                        self.expected_digest,
-                    )
-                    if candidate is self.workspace:
-                        self.saved_source = source
-            elif self.kind == "pdf":
-                payload = self.pdf_payload
-                verify_brief(payload, self.ru, self.workspace.exchange.target)
-                atomic_write(self.path, self.previous, payload, self.restricted)
-            else:
-                report = candidate.download(
-                    self.kind, self.ru, include_assignees=self.include_assignees
-                )
-                atomic_write(self.path, self.previous, report, self.restricted)
-            dirty = self.dirty
-            if self.kind == "audit" and not self.backup and candidate is self.workspace:
-                dirty = False
-            result = json.dumps({"saved": True, "dirty": dirty})
-        except Exception as exc:
-            result = save_error(exc, self.backup, self.ru)
-        finally:
-            self.password = None
-        self.signals.done.emit(dirty, result)
 
 
 class RendererAPI(QObject):
@@ -694,20 +332,36 @@ class Bridge(QObject):
             )
         finally:
             self.picking = False
-        self.loading = LoadWork(
-            file,
-            op,
-            self.workspace,
-            ru,
-            self.restricted,
-            encrypted,
-            password,
-            version,
-        )
-        self.loading.signals.done.connect(
-            self.finish_load, Qt.ConnectionType.QueuedConnection
-        )
-        self.pool.start(self.loading)
+        try:
+            self.loading = LoadWork(
+                file,
+                op,
+                self.workspace,
+                ru,
+                self.restricted,
+                encrypted,
+                password,
+                version,
+            )
+            self.loading.signals.done.connect(
+                self.finish_load, Qt.ConnectionType.QueuedConnection
+            )
+            self.pool.start(self.loading)
+        except Exception as exc:
+            # run() will not execute its cleanup if Qt cannot queue the job.
+            if self.loading is not None:
+                self.loading.clear_inputs()
+                self.loading = None
+            record_load_failure(exc)
+            return json.dumps(
+                {
+                    "error": self.text(
+                        "Could not start loading the file. Try again.",
+                        "Не удалось начать загрузку файла. Повторите попытку.",
+                    )
+                },
+                ensure_ascii=False,
+            )
         return '{"pending":true}'
 
     @Slot()
@@ -732,9 +386,6 @@ class Bridge(QObject):
         self.loading = None
         self.loadFinished.emit(result)
 
-    def snapshot(self, include_document):
-        return snapshot(self.workspace, include_document and not self.restricted)
-
     def pick_backup(self):
         filename, _ = choose_file(
             QFileDialog.getSaveFileName,
@@ -747,24 +398,17 @@ class Bridge(QObject):
         )
         if not filename:
             raise Cancelled
-        if not Path(filename).suffix:
-            filename += ".audit"
-        if not filename.lower().endswith(".audit"):
-            raise ValueError("Wrong extension")
-        if selected_file(Path(filename), self.restricted) is not None:
+        target = output_path(filename, "audit")
+        if selected_file(target, self.restricted) is not None:
             raise FileExistsError
-        return Path(filename)
-
-    def backup(self, include_document):
-        target = self.pick_backup()
-        vault.backup(target, self.snapshot(include_document), self.password(True))
+        return target
 
     def pick_output(self, kind, include_document=False):
-        if kind not in ("audit", "xlsx", "csv", "jira", "json", "html", "pdf"):
+        if kind not in EXTENSIONS:
             raise ValueError
         if self.restricted and kind != "audit":
             raise ValueError("Restricted export")
-        ext = "csv" if kind == "jira" else kind
+        ext = EXTENSIONS[kind]
         name = (
             "tasks"
             if kind == "jira"
@@ -776,22 +420,17 @@ class Bridge(QObject):
             QFileDialog.getSaveFileName,
             self.window,
             self.text("Save file", "Сохранить файл"),
-            name + "." + ext,
-            f"{ext.upper()} (*.{ext})",
+            name + ext,
+            f"{ext[1:].upper()} (*{ext})",
             "",
             QFileDialog.Option.DontResolveSymlinks,
         )
         if not filename:
             raise Cancelled
-        added_suffix = not Path(filename).suffix
-        if added_suffix:
-            filename += "." + ext
-        if not filename.lower().endswith("." + ext):
-            raise ValueError("Wrong extension")
-        target = Path(filename)
+        target = output_path(filename, kind)
         previous = selected_file(target, self.restricted)
-        if added_suffix and previous is not None:
-            raise FileSelectionError
+        if target != Path(filename) and previous is not None:
+            raise DestinationExists
         expected_digest = self.check_destination(
             target, previous, kind, include_document
         )
@@ -824,76 +463,86 @@ class Bridge(QObject):
             raise PartialOverwrite
         return self.source.digest
 
-    def write(self, kind, *, include_document=False, include_assignees=False):
-        target, previous, expected_digest = self.pick_output(kind, include_document)
-        workspace = (
-            self.snapshot(include_document) if kind == "audit" else self.workspace
-        )
-        payload = (
-            vault.seal(workspace, self.password(True))
-            if kind == "audit"
-            else briefing(self.workspace, self.ru)
-            if kind == "pdf"
-            else workspace.download(kind, self.ru, include_assignees=include_assignees)
-        )
-        if kind != "audit":
-            atomic_write(target, previous, payload, self.restricted)
+    @contextmanager
+    def _save_job(self, kind, backup, include_document, include_assignees):
+        # Native dialogs enter a nested Qt event loop. Guard both entry points
+        # until the synchronous commit returns or the worker owns the session.
+        if self.picking or self.loading is not None or self.saving is not None:
+            raise Cancelled
+        self.picking = True
+        try:
+            if backup:
+                kind = "audit"
+                target, previous, digest = self.pick_backup(), None, None
+            else:
+                target, previous, digest = self.pick_output(kind, include_document)
+            yield SaveWork(
+                path=target,
+                previous=previous,
+                workspace=self.workspace,
+                password=self.password(True) if kind == "audit" else None,
+                backup=backup,
+                include=include_document,
+                dirty=self.dirty,
+                ru=self.ru,
+                restricted=self.restricted,
+                kind=kind,
+                include_assignees=include_assignees,
+                expected_digest=digest,
+            )
+        finally:
+            self.picking = False
+
+    def _apply_save(self, work, dirty):
+        if dirty is None:
             return
-        source = write_snapshot(
-            target, previous, payload, self.restricted, expected_digest
-        )
-        if workspace is self.workspace:
-            self.source = source
-            self.dirty = False
+        if work.saved_source is not None:
+            self.source = work.saved_source
+        self.dirty = dirty
+
+    def backup(self, include_document):
+        with self._save_job("audit", True, include_document, False) as work:
+            self._apply_save(work, work.execute())
+
+    def write(self, kind, *, include_document=False, include_assignees=False):
+        with self._save_job(kind, False, include_document, include_assignees) as work:
+            if kind == "pdf":
+                work.pdf_payload = paint_brief(
+                    work.workspace, work.ru, work.workspace.analysis(work.ru)
+                )
+            self._apply_save(work, work.execute())
 
     @Slot(str, bool, bool, bool, bool, result=str)
     def begin_save(self, kind, backup, include_document, include_assignees, ru):
         if self.picking or self.loading is not None or self.saving is not None:
             return self.io_busy()
         self.ru = ru
-        if backup:
-            kind = "audit"
-        if kind not in ("audit", "xlsx", "csv", "jira", "json", "html", "pdf"):
+        if not backup and kind not in EXTENSIONS:
             return '{"cancelled":true}'
-        self.picking = True
         try:
-            target, previous, expected_digest = (
-                (self.pick_backup(), None, None)
-                if backup
-                else self.pick_output(kind, include_document)
-            )
-            password = self.password(True) if kind == "audit" else None
+            with self._save_job(
+                kind, backup, include_document, include_assignees
+            ) as work:
+                self.saving = work
+                work.signals.done.connect(
+                    self.finish_save, Qt.ConnectionType.QueuedConnection
+                )
+                if work.kind == "pdf":
+                    preparation = PdfPreparation(work.workspace, ru)
+                    self.pdf_preparation = preparation
+                    preparation.signals.done.connect(
+                        self.paint_prepared_pdf, Qt.ConnectionType.QueuedConnection
+                    )
+                    self.pool.start(preparation)
+                else:
+                    self.pool.start(work)
         except Cancelled:
             return '{"cancelled":true}'
         except Exception as exc:
+            if self.saving is not None:
+                self.saving.password = None
+            self.saving = self.pdf_preparation = None
             return save_error(exc, backup, ru)
-        finally:
-            self.picking = False
-        work = SaveWork(
-            target,
-            previous,
-            self.workspace,
-            password,
-            backup,
-            include_document and not self.restricted,
-            self.dirty,
-            ru,
-            self.restricted,
-            kind,
-            include_assignees,
-            expected_digest,
-        )
-        self.saving = work
-        work.signals.done.connect(self.finish_save, Qt.ConnectionType.QueuedConnection)
-        if kind == "pdf":
-            preparation = PdfPreparation(work.workspace, ru)
-            self.pdf_preparation = preparation
-            preparation.signals.done.connect(
-                self.paint_prepared_pdf, Qt.ConnectionType.QueuedConnection
-            )
-            self.pool.start(preparation)
-        else:
-            self.pool.start(work)
         return '{"pending":true}'
 
     @Slot(object, str)
@@ -909,20 +558,16 @@ class Bridge(QObject):
         try:
             # Keep all Qt font and paint operations on the GUI thread.
             work.pdf_payload = paint_brief(work.workspace, work.ru, view)
+            self.pool.start(work)
         except Exception as exc:
             self.finish_save(None, save_error(exc, False, work.ru))
-            return
-        self.pool.start(work)
 
     @Slot(object, str)
     def finish_save(self, dirty, result):
         if self.saving is None:
             return
-        if self.saving.saved_source is not None:
-            self.source = self.saving.saved_source
+        self._apply_save(self.saving, dirty)
         self.saving = None
-        if dirty is not None:
-            self.dirty = dirty
         self.loadFinished.emit(result)
 
     def request(self, message, *, from_renderer=False):
@@ -955,52 +600,21 @@ class Bridge(QObject):
             if op == "lock_session":
                 # A session may tighten the startup policy but cannot relax it.
                 self.restricted = True
-            elif op == "backup":
+            elif op in ("backup", "write"):
                 try:
-                    self.backup(data.get("includeDocument") is True)
-                except FileExistsError:
-                    return json.dumps(
-                        {
-                            "error": self.text(
-                                "Backups never overwrite a file. Choose a new name.",
-                                "Резервная копия не заменяет файл. Выберите новое имя.",
-                            )
-                        }
-                    )
-                except OSError:
-                    return json.dumps(
-                        {
-                            "error": self.text(
-                                "Backup not verified. Check storage and retry with a new filename.",
-                                "Копия не проверена. Проверьте папку и повторите с новым именем.",
-                            )
-                        }
-                    )
-            elif op == "write":
-                try:
-                    self.write(
-                        data["kind"],
-                        include_document=data.get("includeDocument") is True,
-                        include_assignees=data.get("includeAssignees") is True,
-                    )
-                except BriefFontError:
-                    return json.dumps(
-                        {
-                            "error": self.text(
-                                "Cannot render readable PDF text. Check system fonts or export HTML.",
-                                "Не удалось отобразить текст PDF. Проверьте системные шрифты или сохраните отчёт в HTML.",
-                            )
-                        }
-                    )
-                except OSError:
-                    return json.dumps(
-                        {
-                            "error": self.text(
-                                "Could not save. Close the file in other apps or choose a writable folder.",
-                                "Не удалось сохранить файл. Закройте его в других приложениях или выберите папку с правом записи.",
-                            )
-                        }
-                    )
+                    include = data.get("includeDocument") is True
+                    if op == "backup":
+                        self.backup(include)
+                    else:
+                        self.write(
+                            data["kind"],
+                            include_document=include,
+                            include_assignees=data.get("includeAssignees") is True,
+                        )
+                except Cancelled:
+                    raise
+                except Exception as exc:
+                    return save_error(exc, op == "backup", self.ru)
             elif op != "view":
                 view = None
                 source = None
@@ -1035,19 +649,12 @@ class Bridge(QObject):
             return self.response(self.workspace, self.dirty)
         except Cancelled:
             return '{"cancelled":true}'
-        except (
-            PartialOverwrite,
-            ProjectChanged,
-            ExportOverwrite,
-            RestoredBackupOverwrite,
-        ) as exc:
-            return save_error(exc, False, self.ru)
         except ValidationError as exc:
             # Never include raw input or arbitrary exception messages in the UI.
             reasons = {
                 "Month outside horizon": self.text(
-                    "Remove reported months outside the new horizon first.",
-                    "Сначала удалите фактические данные за пределами нового срока.",
+                    "Choose a month within the plan.",
+                    "Выберите месяц в пределах плана.",
                 ),
                 "Incomplete residual risk": self.text(
                     "Provide both residual ratings or leave both empty.",
@@ -1087,7 +694,23 @@ class Bridge(QObject):
                     field = None
                 if index == 0:
                     key = field
-                reason = reasons.get(str(item.get("ctx", {}).get("error", "")), "")
+                code = str(item.get("ctx", {}).get("error", ""))
+                if (
+                    code == "Month outside horizon"
+                    and op == "project"
+                    and self.workspace.actuals
+                ):
+                    last = max(self.workspace.actuals)
+                    return json.dumps(
+                        {
+                            "field": "months",
+                            "error": self.text(
+                                f"Month {last} has actuals. Keep at least {last} months or review the entries in Plan vs actual.",
+                                f"За {last}-й месяц уже есть данные. Укажите срок от {last} мес. или проверьте раздел «План и факт».",
+                            ),
+                        }
+                    )
+                reason = reasons.get(code, "")
                 if item["type"] == "too_long" and loc == ("history",):
                     reason = self.text(
                         "Review history holds 50 checkpoints. Remove one before adding another.",
@@ -1120,20 +743,10 @@ class Bridge(QObject):
                     "Choose a regular file in approved storage. The selection changed or is not supported.",
                     "Файл изменился или выбран недопустимый путь. Укажите обычный файл в разрешённой папке.",
                 )
-            elif str(exc) == "Password mismatch":
-                error = self.text(
-                    "Enter the same nonblank password twice, at least 12 characters.",
-                    "Дважды введите один и тот же непустой пароль длиной от 12 символов.",
-                )
             elif str(exc) == "Invalid procedure limit":
                 error = self.text(
                     "Use percentages from 0 to 100 with up to two decimals.",
                     "Укажите проценты от 0 до 100, до двух знаков после запятой.",
-                )
-            elif str(exc) == "Restricted export":
-                error = self.text(
-                    "Restricted mode: save an encrypted project instead.",
-                    "В ограниченном режиме доступно только зашифрованное сохранение.",
                 )
             elif str(exc).startswith("No readable text"):
                 error = self.text(

@@ -10,7 +10,7 @@ from openpyxl import Workbook
 from pypdf import PdfWriter
 
 import app
-from project_auditor import import_worker, vault
+from project_auditor import desktop_save, import_worker, vault
 from project_auditor.document_review import extract
 from project_auditor.files import project
 from project_auditor.workspace import Workspace
@@ -358,11 +358,11 @@ def test_incomplete_atomic_write_does_not_replace_project(monkeypatch, tmp_path)
     initial = b.workspace
     b.dirty = True
 
-    class ShortSave(app.QSaveFile):
+    class ShortSave(desktop_save.QSaveFile):
         def write(self, payload):
             return super().write(payload[:2])
 
-    monkeypatch.setattr(app, "QSaveFile", ShortSave)
+    monkeypatch.setattr(desktop_save, "QSaveFile", ShortSave)
     monkeypatch.setattr(app.vault, "seal", lambda *_: b"staged synthetic bytes")
     monkeypatch.setattr(b, "password", lambda *args: "test passphrase only")
     monkeypatch.setattr(
@@ -381,14 +381,14 @@ def test_snapshot_save_rechecks_bytes_after_commit(tmp_path, monkeypatch):
     bridge = app.Bridge(None)
     bridge.dirty = True
 
-    class InterleavedSave(app.QSaveFile):
+    class InterleavedSave(desktop_save.QSaveFile):
         def commit(self):
             committed = super().commit()
             if committed:
                 destination.write_bytes(other)
             return committed
 
-    monkeypatch.setattr(app, "QSaveFile", InterleavedSave)
+    monkeypatch.setattr(desktop_save, "QSaveFile", InterleavedSave)
     monkeypatch.setattr(app.vault, "seal", lambda *_: b"x" * len(other))
     monkeypatch.setattr(bridge, "password", lambda *args: "test passphrase only")
     monkeypatch.setattr(

@@ -28,12 +28,12 @@ def q(x):
     return x.quantize(D(".01"), rounding=ROUND_HALF_UP)
 
 
-def ratio(x, y):
+def ratio(x, y, *, quantum=D(".01")):
     if not y:
         return None
     # A full-horizon total divided by a one-cent outlay can exceed 28 digits.
     with localcontext(prec=60):
-        return q(x * 100 / y)
+        return (x * 100 / y).quantize(quantum, rounding=ROUND_HALF_UP)
 
 
 def defaults(p):
