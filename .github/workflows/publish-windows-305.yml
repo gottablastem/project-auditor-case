@@ -1,0 +1,151 @@
+name: Publish Windows 3.0.5
+on: create
+
+permissions: {}
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'gottablastem/project-auditor-case' &&
+      github.repository_id == '1495621015' &&
+      github.actor == 'gottablastem' &&
+      github.event.ref_type == 'branch' &&
+      github.event.ref == 'publish-windows-305-49205190796' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify the original artifact, stage both files and publish v3.0.5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import hashlib
+          import io
+          import json
+          import os
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          import zipfile
+
+          REPO = "gottablastem/project-auditor-case"
+          ROOT = "/repos/" + REPO
+          COMMIT = "112740045edc3317df037ad6ffadeea8ef480bce"
+          TAG = "v3.0.5"
+          NAME = "Project Auditor 3.0.5 for Windows"
+          NOTES = """**Windows x64 · Online installer.** Windows 10 version 1809 (build 17763) or later, or Windows 11. Allow at least 3 GB of free space. This test build is unsigned.
+
+          The application window now runs under `ProjectAuditor.exe`. Switching scenarios updates the chart in place, and the plan editor opens over a steady background. One sidebar control remembers your choice.
+
+          **Upgrading from 3.0.4?** Back up your `.audit` files, close the app and uninstall the previous desktop version in Windows Settings before running Setup.
+
+          1. Download `Project-Auditor-3.0.5-Windows-x64-Setup.exe` from **Assets** and run it once as your usual Windows user. No administrator access or separate Python installation is needed.
+          2. If you agree, Setup downloads about 271 MiB from `www.python.org` and `files.pythonhosted.org` and checks each file against its SHA-256 hash. No project data is sent.
+          3. Open **Project Auditor** from the Start menu. You can review projects offline.
+
+          Tested on Windows Server 2025 x64. For macOS and Linux, see [Run from source](https://github.com/gottablastem/project-auditor-case#run-the-latest-source-instead).
+
+          **SHA-256** (Windows EXE): `b572e84a6dbeaf129b0016c4ae7227876e0e3aeacaa988914254f741a9b06b17`"""
+          RUN = "/actions/runs/49205190796"
+          ARTIFACT = 16714542291
+          ARCHIVE = (2386794, "bc0cb0f9da4ff8be83f04ffe25fedbc6ecdf08080a0ee71675f04a06051106f1")
+          EXE = "Project-Auditor-3.0.5-Windows-x64-Setup.exe"
+          FILES = {
+              EXE: (2386372, "b572e84a6dbeaf129b0016c4ae7227876e0e3aeacaa988914254f741a9b06b17"),
+              "SHA256SUMS": (110, "eb225b63abccda2577f74170f68a26aa9c550a4a593a87db3093e4a2aca9fdb9"),
+          }
+
+          def require(condition):
+              if not condition:
+                  raise SystemExit("Release precondition failed; no further writes.")
+
+          def identity(data):
+              return len(data), hashlib.sha256(data).hexdigest()
+
+          def api(path, method="GET", data=None, *, missing=False, download=False):
+              # The artifact download is redirected to temporary storage. Do not
+              # forward any authentication header to the storage host.
+              binary = isinstance(data, bytes)
+              payload = data if binary or data is None else json.dumps(data).encode()
+              origin = "https://uploads.github.com" if binary else "https://api.github.com"
+              req = urllib.request.Request(origin + ROOT + path, data=payload, method=method)
+              req.add_unredirected_header("Authorization", "Bearer " + os.environ["GH_TOKEN"])
+              req.add_header("Accept", "application/vnd.github+json")
+              if payload is not None:
+                  req.add_header("Content-Type", "application/octet-stream" if binary else "application/json")
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as response:
+                      if download:
+                          return response.read(ARCHIVE[0] + 1)
+                      return json.load(response)
+              except urllib.error.HTTPError as error:
+                  if missing and error.code == 404:
+                      return None
+                  raise SystemExit(f"GitHub API {method} {path}: HTTP {error.code}") from None
+
+          def guard():
+              repo = api("")
+              require(repo["id"] == 1495621015 and repo["full_name"] == REPO)
+              require(not repo["fork"] and not repo["private"] and repo["default_branch"] == "main")
+              require(api("/git/ref/heads/main")["object"]["sha"] == COMMIT)
+              require(api("/git/commits/" + COMMIT)["tree"]["sha"] == "b2c4f9853ee26736a697b9430293c5fe3a044c40")
+              require(api("/git/ref/tags/v3.0.4")["object"]["sha"] == "75a3327f1ffbb0ac0cf6ae0920ec241160477bfb")
+              require(api("/git/ref/tags/" + TAG, missing=True) is None)
+
+          def read_setup():
+              run = api(RUN)
+              require(run["head_sha"] == COMMIT and run["head_branch"] == "main")
+              require(run["conclusion"] == "success" and run["run_attempt"] == 1)
+              require(run["repository"]["id"] == run["head_repository"]["id"] == 1495621015)
+              require(run["event"] == "workflow_dispatch" and run["path"] == ".github/workflows/windows-setup.yml")
+              item, = api(RUN + "/artifacts")["artifacts"]
+              require(item["id"] == ARTIFACT and not item["expired"] and item["name"] == "setup-windows-2025")
+              require(item["size_in_bytes"] == ARCHIVE[0] and item["digest"] == "sha256:" + ARCHIVE[1])
+              raw = api(f"/actions/artifacts/{ARTIFACT}/zip", download=True)
+              require(identity(raw) == ARCHIVE)
+              with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                  require(sorted(archive.namelist()) == sorted(FILES))
+                  require(all(not (x.flag_bits & 1) and (x.external_attr >> 28) in (0, 8) for x in archive.infolist()))
+                  require(all(entry.file_size == FILES[entry.filename][0] for entry in archive.infolist()))
+                  assets = {name: archive.read(name) for name in FILES}
+              require({name: identity(data) for name, data in assets.items()} == FILES)
+              require(assets["SHA256SUMS"].decode("ascii").strip() == FILES[EXE][1] + "  " + EXE)
+              return assets
+
+          def check_release(release, *, draft):
+              require(release["tag_name"] == TAG and release["target_commitish"] == COMMIT)
+              require(release["name"] == NAME and release["body"].replace("\r\n", "\n") == NOTES)
+              require(release["draft"] is draft and not release["prerelease"])
+
+          def publish():
+              guard()
+              assets = read_setup()
+              print("Source run, archive, installer and checksum verified.")
+              require(not any(r["tag_name"] == TAG for r in api("/releases?per_page=100")))
+              draft = api("/releases", "POST", {"tag_name": TAG, "target_commitish": COMMIT,
+                  "name": NAME, "body": NOTES, "draft": True, "prerelease": False})
+              check_release(draft, draft=True)
+              require(not draft["assets"] and type(draft["id"]) is int)
+              path = "/releases/" + str(draft["id"])
+              print("Created draft", draft["id"])
+              for name, data in assets.items():
+                  result = api(path + "/assets?name=" + urllib.parse.quote(name), "POST", data)
+                  require(result["name"] == name and result["state"] == "uploaded")
+                  require(result["size"] == FILES[name][0] and result["digest"] == "sha256:" + FILES[name][1])
+              fresh = api(path)
+              check_release(fresh, draft=True)
+              require(len(fresh["assets"]) == len(FILES))
+              require({a["name"]: (a["size"], a["digest"]) for a in fresh["assets"] if a["state"] == "uploaded"}
+                      == {n: (size, "sha256:" + sha) for n, (size, sha) in FILES.items()})
+              print("Both draft assets match the reviewed files.")
+              guard()
+              result = api(path, "PATCH", {"draft": False, "make_latest": "true"})
+              check_release(result, draft=False)
+              require(api("/git/ref/tags/" + TAG)["object"]["sha"] == COMMIT)
+              print("Published", TAG, "at", COMMIT)
+
+          publish()
