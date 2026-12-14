@@ -46,4 +46,9 @@ jobs:
           ruff check .
           ruff format --check .
       - name: Run tests including desktop startup
-        run: python -m pytest -q --cov=project_auditor
+        run: |
+          # Give viewport tests their requested size on the hosted Windows desktop.
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export QT_QPA_PLATFORM=offscreen
+          fi
+          python -m pytest -q --cov=project_auditor
