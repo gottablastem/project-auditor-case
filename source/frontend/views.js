@@ -123,22 +123,20 @@ function tableCell(key, value) {
       !(typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value))) return value;
   return state.moneyFields.includes(key) ? money(value) : number(value, Math.max(2, state.digits));
 }
+function tableRows(rows, keys, emphasize) {
+  return rows.map((r) =>
+    (emphasize?.(r) ? '<tr class="subtotal">' : "<tr>") +
+    keys.map((k) => "<td>" + esc(tableCell(k, r[k])) + "</td>").join("") +
+    "</tr>",
+  ).join("");
+}
 function table(rows, emphasize) {
   if (!rows.length) return empty();
   const keys = Object.keys(rows[0]);
   return (
     '<div class="table"><table><thead><tr>' +
     keys.map((k) => "<th>" + esc(t(k)) + "</th>").join("") +
-    "</tr></thead><tbody>" +
-    rows
-      .map(
-        (r) =>
-          (emphasize?.(r) ? '<tr class="subtotal">' : "<tr>") +
-          keys.map((k) => "<td>" + esc(tableCell(k, r[k])) + "</td>")
-            .join("") +
-          "</tr>",
-      )
-      .join("") +
+    "</tr></thead><tbody>" + tableRows(rows, keys, emphasize) +
     "</tbody></table></div>"
   );
 }
@@ -252,6 +250,23 @@ function audit() {
     "</div><details><summary>" + t("Monthly plan") +
     "</summary>" + table(state.months) + "</details>"
   );
+}
+function selectScenario(button) {
+  // All cases share the plot and summary. Keep the existing sort, column
+  // widths and scroll positions; only the monthly figures change data sets.
+  const layout = motion.measure();
+  chosen = button.dataset.arg;
+  const model = state.models[chosen];
+  for (const tab of document.querySelectorAll("main [data-do=case]")) {
+    tab.classList.toggle("active", tab === button);
+    tab.setAttribute("aria-pressed", tab === button);
+  }
+  $("main [data-do=scenario]").textContent = L("Edit", "Изменить") + " · " + t(chosen);
+  $(".scenarioSheet > section:last-child").innerHTML = sensitivityPanel(model);
+  const monthly = $("main details table");
+  monthly.querySelector("[aria-sort]")?.removeAttribute("aria-sort");
+  monthly.tBodies[0].innerHTML = tableRows(model.months, Object.keys(model.months[0]));
+  motion.render(layout);
 }
 function scenarios() {
   const models = state.models,

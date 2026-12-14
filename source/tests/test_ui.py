@@ -831,7 +831,7 @@ def test_responsive_navigation(window):
     )
     perform(w, "$('main h1').focus()")
     assert evaluate(w, "!rail.classList.contains('expanded')")
-    perform(w, "$('[data-do=toggleRail]').click()")
+    perform(w, "$('.sections [aria-current]').focus()")
     assert evaluate(w, "document.activeElement === $('.sections [aria-current]')")
     perform(
         w,
@@ -844,18 +844,24 @@ def test_responsive_navigation(window):
         w,
         "!rail.classList.contains('expanded') && document.activeElement === $('[data-do=toggleRail]')",
     )
-    perform(w, "$('[data-do=toggleRail]').click();$('[data-do=pin]').click()")
+    perform(w, "$('[data-do=toggleRail]').click()")
+    perform(w, enter)
+    assert settled_edge() == compact
+    assert evaluate(w, "displayPref('sidebar') === 'compact'")
+    perform(w, "$('[data-do=toggleRail]').click()")
     perform(w, "$('.sections [data-arg=\"2\"]').click();" + leave)
     assert evaluate(
         w,
         """page === 2 && rail.classList.contains('expanded')
-        && $('[data-do=pin]').getAttribute('aria-pressed') === 'true'
+        && $('[data-do=toggleRail]').getAttribute('aria-pressed') === 'false'
+        && displayPref('sidebar') === 'pinned'
         && $('.sections [aria-current]').dataset.arg === '2'""",
     )
     assert settled_edge() == expanded
     assert evaluate(w, "$('.intro').getBoundingClientRect().left") > before
-    perform(w, "$('[data-do=pin]').click()")
+    perform(w, "$('[data-do=toggleRail]').click()")
     assert settled_edge() == compact
+    perform(w, "setPref('sidebar','auto')")
     assert evaluate(w, "$('.intro').getBoundingClientRect().left") == before
     for width in (320, 375, 390, 430, 768, 1024, 1149, 1150, 1151, 1152, 1440):
         resize_viewport(w, width, 800)
@@ -1384,6 +1390,79 @@ def test_connected_filter_markers_and_flow_ranges(preference_window):
         """navigate(0); document.querySelectorAll("#chart nav button")[2].click();
         document.querySelectorAll(".bar").length === state.months.length &&
         !document.getAnimations().some(a => a.id)""",
+    )
+
+
+def test_financial_grid_and_repeated_filters_stay_in_place(preference_window):
+    w = preference_window
+    resize_viewport(w, 1366, 768)
+    perform(w, "run('checkpoint',{label:'Synthetic'})")
+    assert evaluate(
+        w,
+        """(() => {
+            const effects = () => document.getAnimations().filter(a => a.id);
+            const stable = id => effects().some(a => a.id === id) &&
+                effects().filter(a => a.effect.target.matches("td")).every(a =>
+                    a.effect.getKeyframes().every(k => !k.transform && !k.translate));
+            Object.defineProperty(reducedMotion, "matches", {value:false, configurable:true});
+            try {
+                navigate(9);
+                if (!stable("business") || !stable("consumer")) return false;
+                navigate(8);
+                if (!stable("revision")) return false;
+                motion.comparison($("#reviewDifference"), "CompareFrom");
+                if (!stable("difference")) return false;
+                for (const section of [1, 2, 5]) {
+                    navigate(section);
+                    document.querySelectorAll("main .segment button")[1].click();
+                    const current = $("main .segment .active");
+                    const bar = effects().find(a => a.id === "filter-tab");
+                    if (!bar || (section === 2 && !stable("scenario"))) return false;
+                    bar.pause();
+                    bar.currentTime = 85;
+                    current.click();
+                    if (document.activeElement !== current || !effects().includes(bar) ||
+                        bar.currentTime !== 85) return false;
+                }
+                return true;
+            } finally {
+                delete reducedMotion.matches;
+                reducedMotion.dispatchEvent(new Event("change"));
+            }
+        })()""",
+    )
+
+
+def test_scenario_changes_keep_the_shared_plot_and_table(preference_window):
+    w = preference_window
+    resize_viewport(w, 1366, 768)
+    assert evaluate(
+        w,
+        """(() => {
+            navigate(2);
+            const svg = $("#chart svg");
+            const summary = $(".scenarioSheet + .table");
+            const monthly = $("main details");
+            monthly.open = true;
+            const key = summary.querySelector(".sort");
+            key.click();
+            monthly.querySelector(".sort").click();
+            const cases = document.querySelectorAll("main [data-do=case]");
+            for (const i of [1, 2, 1, 0]) {
+                cases[i].click();
+                const model = state.models[cases[i].dataset.arg];
+                const rows = monthly.querySelector('tbody').rows;
+                if (!svg.isConnected || !key.isConnected || !summary.querySelector("[aria-sort]") ||
+                    !monthly.open || monthly.querySelector("[aria-sort]") ||
+                    rows.length !== model.months.length ||
+                    model.months.some((month, r) => Object.entries(month).some(([k, v], c) =>
+                        rows[r].cells[c].textContent !== String(tableCell(k, v)))) ||
+                    document.activeElement !== cases[i] || !cases[i].matches('[aria-pressed=true]') ||
+                    !$(".scenarioSheet > section:last-child h2").textContent.includes(t(chosen)) ||
+                    !$("main [data-do=scenario]").textContent.includes(t(chosen))) return false;
+            }
+            return true;
+        })()""",
     )
 
 
@@ -2861,7 +2940,18 @@ def test_compact_pin_survives_hover_focus_navigation_and_restart(preference_wind
     resize_viewport(w, 1280, 720)
     perform(
         w,
-        "setPref('motion','reduced'); revealRail(true); $('[data-do=pinCompact]').focus()",
+        "setPref('motion','reduced'); revealRail(true); $('[data-do=toggleRail]').focus()",
+    )
+    assert evaluate(
+        w,
+        """(() => {
+        const button = $('[data-do=toggleRail]');
+        return document.querySelectorAll('[aria-controls=rail]').length === 1 &&
+            !rail.querySelector('button:not([data-do=nav])') &&
+            rail.children.length === 1 && rail.firstElementChild.matches('.sections') &&
+            Math.abs(rail.getBoundingClientRect().bottom - $('.sections').getBoundingClientRect().bottom) < 1 &&
+            button.title === 'Только значки' && button.getAttribute('aria-pressed') === 'false';
+    })()""",
     )
     QTest.keyClick(w.focusProxy(), Qt.Key.Key_Return)
     for _ in range(60):
@@ -2870,6 +2960,12 @@ def test_compact_pin_survives_hover_focus_navigation_and_restart(preference_wind
         pause(25)
     ready(w)
     assert w.bridge.prefs.read()["sidebar"] == "compact"
+    assert evaluate(
+        w,
+        """document.activeElement === $('[data-do=toggleRail]') &&
+        document.activeElement.title === 'Развернуть меню' &&
+        document.activeElement.getAttribute('aria-label') === 'Только значки'""",
+    )
     perform(
         w,
         """for(const pointerType of ['mouse','touch','pen'])
@@ -2879,7 +2975,7 @@ def test_compact_pin_survives_hover_focus_navigation_and_restart(preference_wind
     assert evaluate(
         w,
         """!rail.classList.contains('expanded') &&
-        $('[data-do=pinCompact]').getAttribute('aria-pressed') === 'true' &&
+        $('[data-do=toggleRail]').getAttribute('aria-pressed') === 'true' &&
         !railHint.hidden && railHint.textContent === document.activeElement.title &&
         [...rail.querySelectorAll('button')].every(b => b.title && b.getAttribute('aria-label'))""",
     )
@@ -2899,7 +2995,7 @@ def test_compact_pin_survives_hover_focus_navigation_and_restart(preference_wind
         $('[data-do=toggleRail]').getAttribute('aria-expanded') === 'false'""",
     )
     perform(w, "setPref('language','en')")
-    assert evaluate(w, "$('[data-do=pinCompact]').title === 'Return to auto-expand'")
+    assert evaluate(w, "$('[data-do=toggleRail]').title === 'Expand menu'")
     fresh = app.Window()
     try:
         fresh.show()
@@ -2911,15 +3007,22 @@ def test_compact_pin_survives_hover_focus_navigation_and_restart(preference_wind
             """displayPref('sidebar') === 'compact' &&
             !rail.classList.contains('expanded')""",
         )
-        perform(fresh, "$('[data-do=toggleRail]').click()")
+        perform(fresh, "$('[data-do=toggleRail]').focus()")
+        QTest.keyClick(fresh.focusProxy(), Qt.Key.Key_Space)
+        for _ in range(60):
+            if fresh.bridge.prefs.read()["sidebar"] == "pinned":
+                break
+            pause(25)
         perform(fresh, "rail.dispatchEvent(new PointerEvent('pointerleave'))")
         assert fresh.bridge.prefs.read()["sidebar"] == "pinned"
         assert evaluate(
             fresh,
             """rail.classList.contains('expanded') &&
-            $('[data-do=pin]').getAttribute('aria-pressed') === 'true'""",
+            document.activeElement === $('[data-do=toggleRail]') &&
+            document.activeElement.title === 'Icons only' &&
+            document.activeElement.getAttribute('aria-pressed') === 'false'""",
         )
-        perform(fresh, "$('[data-do=pin]').click()")
+        perform(fresh, "navigate(10); setPref('sidebar','auto')")
         assert fresh.bridge.prefs.read()["sidebar"] == "auto"
     finally:
         fresh.close()
@@ -2933,20 +3036,20 @@ def test_sidebar_pin_rolls_back_and_follows_latest_intent(
     perform(w, "navigate(10); setPref('sidebar','pinned')")
     with monkeypatch.context() as patch:
         patch.setattr(w.bridge.prefs, "write", lambda *_: False)
-        perform(w, "$('[data-do=pinCompact]').click()")
+        perform(w, "$('[data-do=toggleRail]').click()")
         assert evaluate(
             w,
             """railPinned && rail.classList.contains('expanded') &&
             $('[data-pref=sidebar]').value === 'pinned' &&
-            $('[data-do=pinCompact]').getAttribute('aria-pressed') === 'false'""",
+            $('[data-do=toggleRail]').getAttribute('aria-pressed') === 'false'""",
         )
-    perform(w, """for(let i=0; i<3; i++) $('[data-do=pinCompact]').click()""")
+    perform(w, """for(let i=0; i<3; i++) $('[data-do=toggleRail]').click()""")
     assert w.bridge.prefs.read()["sidebar"] == "compact"
     assert evaluate(
         w,
         """!railPinned && !rail.classList.contains('expanded') &&
         $('[data-pref=sidebar]').value === 'compact' &&
-        $('[data-do=pinCompact]').getAttribute('aria-pressed') === 'true'""",
+        $('[data-do=toggleRail]').getAttribute('aria-pressed') === 'true'""",
     )
 
 
@@ -3329,13 +3432,15 @@ def test_project_drawer_keeps_backdrop_still(preference_window):
                 const b = $('.commands [data-do=project]').getBoundingClientRect();
                 window.addEventListener("click", e => queueMicrotask(() => {
                     const shade = getComputedStyle(modal, "::backdrop");
-                    const slide = modal.getAnimations().find(a => a.id === "surface");
-                    const quiet = reducedMotion.matches || document.documentElement.hasAttribute("data-lean");
+                    const r = modal.getBoundingClientRect();
+                    const edge = document.body.getBoundingClientRect().right;
                     window.firstFrame = e.isTrusted && modal.matches(":modal.drawer")
                         && shade.animationName === "none" && shade.opacity === "1"
                         && getComputedStyle(modal).opacity === "1"
-                        && (quiet ? !slide : !!slide && slide.effect.getKeyframes().every(k =>
-                            !!k.transform && !("opacity" in k)));
+                        && getComputedStyle(modal).transform === "none"
+                        && !modal.getAnimations().length
+                        && getComputedStyle(document.body).overflowX === "clip"
+                        && Math.abs(r.right - innerWidth) <= 1 && Math.abs(edge - r.left) <= 1;
                 }), {once: true});
                 return JSON.stringify([Math.round(b.x + b.width/2), Math.round(b.y + b.height/2)]);
             })()""",
@@ -3358,9 +3463,108 @@ def test_project_drawer_keeps_backdrop_still(preference_window):
             && getComputedStyle(modal, "::backdrop").opacity === "1"
             && modal.contains(document.activeElement)""",
     )
+    # Match the reported state: selected CAPEX over the forecast chart.
+    perform(
+        w,
+        """const capex = modal.querySelector('[name=investment]');
+        capex.focus(); capex.select()""",
+    )
+    assert evaluate(
+        w,
+        """document.activeElement === capex && capex.selectionStart === 0 &&
+            capex.selectionEnd === capex.value.length && capex.value === '45000'""",
+    )
+    # A DOM hit-test alone cannot detect missing pixels in a composited panel.
+    # Both gutters are solid from the title to the actions, even when scrolled.
+    deadline = time.monotonic() + 3
+    while True:
+        pause(80)
+        image = w.grab().toImage()
+        scale = image.devicePixelRatio()
+        if all(
+            image.pixelColor(round(x * scale), round(y * scale)).name() == "#242426"
+            for x in (w.width() - 548, w.width() - 15)
+            for y in range(12, w.height() - 12, 8)
+        ):
+            break
+        assert time.monotonic() < deadline, "Incomplete project editor paint"
     QTest.keyClick(w.focusProxy() or w, Qt.Key.Key_Escape)
     deadline = time.monotonic() + 3
     while evaluate(w, "modal.open"):
         assert time.monotonic() < deadline
         pause(35)
     assert evaluate(w, "document.activeElement.matches('.commands [data-do=project]')")
+
+
+def test_project_editor_owns_scrolling_and_field_focus(preference_window):
+    w = preference_window
+    for width, height, op, reduced in (
+        (1280, 640, "project", False),
+        (390, 540, "new", True),
+        (320, 280, "project", False),
+    ):
+        resize_viewport(w, width, height)
+        perform(
+            w,
+            f"""prefs.motion = '{"reduced" if reduced else "system"}';
+            updateMotionPreference(); navigate(0)""",
+        )
+        opener = "[data-do=files]" if op == "new" else ".commands [data-do=project]"
+        perform(
+            w,
+            f"""window.chartWidth = $('#chart').clientWidth;
+                window.editorSource = $('{opener}');
+                editorSource.focus({{preventScroll:true}}); editorSource.click();"""
+            + ("$('dialog [data-do=new]').click()" if op == "new" else ""),
+        )
+        assert evaluate(
+            w,
+            """(() => {
+                const flow = $('.editorFlow');
+                const title = $('dialog form').firstElementChild;
+                const actions = $('dialog form').lastElementChild;
+                if (!modal.matches(':modal.projectEditor') || !modal.contains(document.activeElement)
+                    || Math.abs($('#chart').clientWidth - window.chartWidth) > 1
+                    || !flow || flow.clientHeight >= flow.scrollHeight
+                    || flow.scrollWidth > flow.clientWidth + 1
+                    || [title, actions].some(node => getComputedStyle(node).position !== 'static')) return false;
+                const rect = node => node.getBoundingClientRect();
+                const top = rect(title).bottom, bottom = rect(actions).top;
+                const tabs = [...modal.querySelectorAll('[data-do=tab]')];
+                return tabs.length === 4 && [...tabs, tabs[0]].every(tab => {
+                    tab.click();
+                    if (flow.scrollTop !== 0 || !tab.classList.contains('active')) return false;
+                    const fields = [...flow.querySelectorAll('input, select')].filter(n => n.offsetWidth);
+                    return fields.length && [...fields, ...fields.reverse()].every(field => {
+                        field.focus();
+                        const box = rect(field);
+                        return document.activeElement === field && modal.scrollTop === 0 &&
+                            box.top >= top - 1 && box.bottom <= bottom + 1 &&
+                            rect(title).bottom === top && rect(actions).top === bottom &&
+                            getComputedStyle(field.parentElement).transform === 'none';
+                    });
+                });
+            })()""",
+        ), (width, height)
+        if width == 1280:
+            perform(w, "$('[name=investment]').focus()")
+            resize_viewport(w, 390, 540)
+            deadline = time.monotonic() + 3
+            while not evaluate(
+                w,
+                """(() => {
+                const f = document.activeElement;
+                const view = $('.editorFlow').getBoundingClientRect();
+                const box = f.getBoundingClientRect();
+                return f.name === "investment" && box.top >= view.top - 1 &&
+                    box.bottom <= view.bottom + 1;
+            })()""",
+            ):
+                assert time.monotonic() < deadline, "Field moved out of the editor"
+                pause(30)
+        perform(w, "$('dialog .close').click()")
+        assert evaluate(
+            w,
+            """!modal.open && document.activeElement === editorSource &&
+                getComputedStyle(document.body).overflowX !== 'clip'""",
+        )

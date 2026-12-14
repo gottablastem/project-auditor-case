@@ -6,6 +6,7 @@ station can expose native windows but does not prove a visible desktop.
 """
 
 import ctypes as c
+import hashlib
 import os
 import runpy
 import shutil
@@ -16,10 +17,10 @@ from ctypes import wintypes as w
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TEST = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof304"
+TEST = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof305"
 TEMP = TEST / "downloads"
-VERSION = "3.0.4"
-SETUP = TEST / "out" / f"Project-Auditor-{VERSION}-Windows-x64-Online-Setup.exe"
+VERSION = "3.0.5"
+SETUP = TEST / "out" / f"Project-Auditor-{VERSION}-Windows-x64-Offline-Setup.exe"
 WHEEL = TEST / f"project_auditor-{VERSION}-py3-none-any.whl"
 STATUS = TEST / "steps.txt"
 KEY = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\ProjectAuditor.Desktop.{VERSION}_is1"
@@ -220,6 +221,10 @@ class Wizard:
 
         self.form = wait_for(find)
         self.pid = desktop.pid(self.form)
+        restrict(
+            desktop.image(self.form),
+            "setup" if not (TEST / "setup-go").exists() else "repeat",
+        )
 
     def button(self, label, timeout=30):
         d = self.desktop
@@ -308,19 +313,6 @@ class Wizard:
         d.send(choice, 0x0189, 0, c.addressof(item))
         check(item.value.replace("&", "") == "Open Project Auditor")
 
-    def consent(self, accept):
-        self.desktop.post(self.button("Install"))
-        self.dialog(
-            [
-                "Download and install the Project Auditor runtime?",
-                "www.python.org",
-                "files.pythonhosted.org",
-                "SHA-256",
-                "IP address",
-            ],
-            6 if accept else 7,
-        )
-
     def conflict(self):
         self.desktop.post(self.button("Install"))
         self.dialog(
@@ -356,11 +348,79 @@ def shortcut_check(program):
         $name = 'Project Auditor.lnk'
         $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dir $name))
         if ($shortcut.TargetPath -ne $env:PA_CHECK_TARGET -or $shortcut.Arguments) { exit 2 }
+        $version = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($env:PA_CHECK_TARGET)
+        if ($version.FileDescription -ne 'Project Auditor' -or $version.ProductName -ne 'Project Auditor') { exit 4 }
+        if ($version.FileMajorPart -ne 3 -or $version.FileMinorPart -ne 0 -or $version.FileBuildPart -ne 5) { exit 5 }
         $item = (New-Object -ComObject Shell.Application).NameSpace($dir).ParseName($name)
         if ($item.ExtendedProperty('System.AppUserModel.ID') -ne 'ProjectAuditor.Desktop') { exit 3 }
         """,
     )
     del os.environ["PA_CHECK_TARGET"]
+
+
+def restrict(image, name):
+    """Wait for the controller to verify the inner Inno binary's outbound block."""
+    with (TEST / (name + "-request")).open("x", encoding="utf-8") as f:
+        f.write(str(image))
+    step("protect-" + name)
+    wait_for(lambda: (TEST / (name + "-go")).is_file(), 100)
+
+
+def remove_installation(desktop, uninstall):
+    # The interactive confirmation lets the controller cover the temporary
+    # uninstaller process before removal. Only act on a byte-identical copy.
+    original = hashlib.sha256(uninstall.read_bytes()).digest()
+    proc = subprocess.Popen(
+        [uninstall, "/NORESTART"],
+        cwd=TEST,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    def match():
+        for h in desktop.windows():
+            if desktop.kind(h) != "#32770":
+                continue
+            if "Project Auditor" not in desktop.text(
+                h
+            ) or "Uninstall" not in desktop.text(h):
+                continue
+            image = desktop.image(h)
+            if image.name.lower() == "_unins.tmp" and image.is_relative_to(TEMP):
+                check(hashlib.sha256(image.read_bytes()).digest() == original)
+                return h
+        return None
+
+    modal = wait_for(match)
+    uninstall_window = Wizard.__new__(Wizard)
+    uninstall_window.desktop = desktop
+    uninstall_window.pid = desktop.pid(modal)
+    restrict(desktop.image(modal), "uninstall")
+    uninstall_window.dialog(
+        ["completely remove Project Auditor", "all of its components"], 6
+    )
+    status = wait_for(uninstall_window.modal, 150)
+
+    def confirmation():
+        text = " ".join(
+            desktop.text(h)
+            for h in desktop.windows(status)
+            if desktop.kind(h) == "Static"
+        )
+        if "Project Auditor" in text:
+            return next(
+                (
+                    t
+                    for t in ("was successfully removed", "uninstall complete")
+                    if t in text
+                ),
+                None,
+            )
+
+    uninstall_window.dialog([wait_for(confirmation, 5)], 1)
+    proc.wait(timeout=45)
+    check(proc.returncode == 0)
 
 
 def install(desktop, folder, shortcut):
@@ -375,19 +435,13 @@ def install(desktop, folder, shortcut):
     wizard = Wizard(desktop)
     step("ready")
     empty()
-    wizard.consent(False)
-    wizard.button("Install")
-    empty()
-    step("declined")
-    wizard.consent(True)
-    step("consented")
+    desktop.post(wizard.button("Install"))
     finish = wizard.button("Finish", 480)
     wizard.finish_page()
     check(registry_present() and shortcut.is_file())
     step("installed")
-    # Before Finish, the private Inno staging area still contains the original
-    # downloads. Check the actual installed bytes against them, not a rebuild.
-    (cache,) = list(TEMP.rglob("python-3.14.11-embed-amd64.zip"))
+    # Compare against builder inputs, never a post-install download.
+    cache = TEST / "inputs"
     run(
         sys.executable,
         "-I",
@@ -396,7 +450,7 @@ def install(desktop, folder, shortcut):
         "--output",
         folder,
         "--cache",
-        cache.parent,
+        cache,
         "--wheel",
         WHEEL,
         timeout=150,
@@ -404,7 +458,12 @@ def install(desktop, folder, shortcut):
     check(
         (folder / "LICENSE").read_bytes() == (HERE.parents[1] / "LICENSE").read_bytes()
     )
-    check((cache.parent / WHEEL.name).read_bytes() == WHEEL.read_bytes())
+    check(not any(p.suffix.lower() in {".whl", ".zip"} for p in TEMP.rglob("*")))
+    for name in ("CPYTHON-NOTICE.txt", "TERMS.txt"):
+        check(
+            (folder / "legal" / name).read_bytes()
+            == (HERE / "legal" / name).read_bytes()
+        )
     step("22-archives")
     desktop.post(finish)
     until_exit(wizard.proc)
@@ -427,23 +486,55 @@ def exercise():
         / "Microsoft/Windows/Start Menu/Programs/Project Auditor.lnk"
     )
     install(desktop, folder, shortcut)
-    program = folder / "Project Auditor.exe"
+    program = folder / "ProjectAuditor.exe"
     pythonw = folder / "runtime/pythonw.exe"
     shortcut_check(program)
     time.sleep(1)
-    check(not desktop.app_window(pythonw))
+    check(not desktop.app_window(program))
     step("start-link")
     os.startfile(str(shortcut))
-    window = wait_for(lambda: desktop.app_window(pythonw), 60)
+    window = wait_for(lambda: desktop.app_window(program), 60)
     wait_for(lambda: desktop.ui.IsZoomed(window))
     time.sleep(2)
-    check(desktop.app_window(pythonw) == window)
+    check(desktop.app_window(program) == window)
     check(desktop.send(window, 0x007F, 0) and desktop.send(window, 0x007F, 1))
+    # Confirm that this window's actual owner hosts Python and Qt in-process.
+    os.environ["PA_OWNER_PID"] = str(desktop.pid(window))
+    os.environ["PA_RUNTIME"] = str(folder / "runtime")
+    run(
+        Path(os.environ["SystemRoot"])
+        / "System32/WindowsPowerShell/v1.0/powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        r"""
+        $ErrorActionPreference = 'Stop'
+        $modules = (Get-Process -Id ([int]$env:PA_OWNER_PID)).Modules
+        foreach ($name in 'python314.dll','Qt6Core.dll','Qt6WebEngineCore.dll') {
+            $found = @($modules | Where-Object ModuleName -eq $name)
+            if ($found.Count -ne 1 -or
+                !$found[0].FileName.StartsWith(($env:PA_RUNTIME + '\'), [StringComparison]::OrdinalIgnoreCase)) { exit 7 }
+        }
+        """,
+    )
+    del os.environ["PA_OWNER_PID"], os.environ["PA_RUNTIME"]
     step("maximized-icons")
     desktop.post(window, 0x0010)  # WM_CLOSE, normal desktop shutdown.
     wait_for(lambda: not desktop.ui.IsWindowVisible(window))
     run(program, "--smoke-test")
     step("sample")
+    # Negative control in the actual installed interpreter. Use only a port
+    # already reached by the build host for its pinned CPython download.
+    run(
+        folder / "runtime/python.exe",
+        "-I",
+        "-B",
+        "-c",
+        "import sys,socket; s=socket.socket(); s.settimeout(8); "
+        "sys.exit(0 if s.connect_ex((sys.argv[1],443)) == 10013 else 1)",
+        (TEST / "origin").read_text(encoding="ascii"),
+    )
+    step("network-denied")
     # Test document import using pythonw and its real worker, not console Python.
     fixture = TEMP / "sample.audit"
     run(
@@ -492,6 +583,25 @@ with Path(sys.argv[1]).open('xb') as f:
         timeout=90,
     )
     step("project-window")
+    run(
+        pythonw,
+        "-I",
+        "-B",
+        HERE / "exercise_project.py",
+        TEST / "project.json",
+        "--restart",
+        timeout=90,
+    )
+    step("single-toggle")
+    run(
+        pythonw,
+        "-I",
+        "-B",
+        HERE / "exercise_performance.py",
+        TEST / "performance.json",
+        timeout=90,
+    )
+    step("performance")
     # Keep one unrelated, unregistered project inside the installation tree.
     extra = folder / "User sample.audit"
     with extra.open("xb") as f:
@@ -501,13 +611,7 @@ with Path(sys.argv[1]).open('xb') as f:
     check(program.read_bytes() == before and shortcut.is_file() and registry_present())
     check(extra.read_bytes() == saved and fixture.read_bytes() == saved)
     step("no-overwrite")
-    run(
-        folder / "unins000.exe",
-        "/VERYSILENT",
-        "/SUPPRESSMSGBOXES",
-        "/NORESTART",
-        timeout=150,
-    )
+    remove_installation(desktop, folder / "unins000.exe")
     wait_for(
         lambda: (
             not registry_present() and not shortcut.exists() and not program.exists()
@@ -526,7 +630,7 @@ if __name__ == "__main__":
             and SETUP.is_file()
         )
         # No Actions credentials, proxies, Python locations or unrelated runner data.
-        clean = runpy.run_path(str(HERE / "check_online.py"))["clean_env"]()
+        clean = runpy.run_path(str(HERE / "check_offline.py"))["clean_env"]()
         os.environ.clear()
         os.environ.update(clean)
         exercise()

@@ -1,0 +1,19 @@
+CPython for Windows x64
+
+CPython 3.14.11, Windows embeddable distribution.
+Copyright (c) 2001 Python Software Foundation; All Rights Reserved.
+
+The original PSF license, historical licenses, component notices and
+additional Windows conditions are included in runtime/LICENSE.txt.
+Retain that file unchanged. The source for this release is available at:
+https://www.python.org/downloads/release/python-31411/
+
+Packaging changes: the interpreter and standard library are installed
+privately. python314._pth lists python314.zip, the runtime directory
+and site-packages. The catalog python.cat is omitted. No interpreter
+binary or standard-library module was modified. Project Auditor and its
+dependencies are separate packages in site-packages.
+
+Upstream archive:
+https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip
+SHA-256: 52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964

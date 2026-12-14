@@ -1,0 +1,29 @@
+Microsoft Visual C++ runtime for Windows x64
+Internal installation test only
+
+Microsoft Corporation retains its rights in the Microsoft runtime files.
+These files are not covered by the Project Auditor, Python or Qt licenses.
+The applicable Microsoft terms and the additional Windows conditions in
+runtime/LICENSE.txt remain in force. This notice grants no new rights.
+
+Use this build only in the designated Windows test environment. Do not
+publish, upload or redistribute the installer, its image or these runtime
+files. Keep all copyright, patent and trademark notices intact. Do not
+suggest Microsoft sponsorship or use its code in malicious, deceptive or
+unlawful software.
+
+This restriction concerns Microsoft code only. It does not restrict the
+rights granted under the licenses of Project Auditor or any independent
+open-source component, including modification of Qt libraries and
+debugging those modifications.
+
+Runtime components present in this test build:
+  vcruntime140.dll, vcruntime140_1.dll
+  msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll
+
+Windows provides the Universal C Runtime. These Visual C++ libraries are
+separate components; the installer does not update system libraries.
+
+Microsoft license terms and redistribution list:
+https://visualstudio.microsoft.com/license-terms/
+https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution

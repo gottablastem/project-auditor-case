@@ -5,7 +5,6 @@ import sys
 import time
 from collections import Counter
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from project_auditor import desktop as app
 from PySide6.QtCore import QEventLoop, QTimer
@@ -45,6 +44,74 @@ def sample(window):
         for y in range(round(120 * scale), img.height() - 12, 13)
         for x in range(round(92 * scale), img.width() - round(595 * scale), 13)
     )
+
+
+def wait(w, test):
+    deadline = time.monotonic() + 15
+    while not evaluate(w, test):
+        check(time.monotonic() < deadline)
+        pause(35)
+
+
+def toggle(w, restart):
+    wait(w, "!!document.querySelector('[data-do=toggleRail]') && !busy")
+    check(
+        evaluate(
+            w,
+            """document.querySelectorAll('[aria-controls=rail]').length === 1 &&
+           !rail.querySelector('button:not([data-do=nav])')""",
+        )
+    )
+    if not restart:
+        evaluate(w, "$('[data-do=toggleRail]').click()")
+    wait(
+        w,
+        """!savingPref && displayPref('sidebar')==='compact' &&
+         !rail.classList.contains('expanded') &&
+         $('[data-do=toggleRail]').getAttribute('aria-pressed')==='true'""",
+    )
+    check(w.bridge.prefs.read()["sidebar"] == "compact")
+    if restart:
+        evaluate(w, "$('[data-do=toggleRail]').click()")
+        wait(
+            w,
+            """!savingPref && displayPref('sidebar')==='pinned' &&
+            $('[data-do=toggleRail]').getAttribute('aria-pressed')==='false'""",
+        )
+
+
+def edit(w):
+    evaluate(
+        w,
+        """modal.querySelector('[data-do=tab][data-arg="0"]').click();
+        const field = modal.querySelector('[name=investment]');
+        field.focus(); field.select()""",
+    )
+    wait(
+        w,
+        """document.activeElement === field && field.selectionStart===0 &&
+               field.selectionEnd===field.value.length && field.value === '45000'""",
+    )
+    deadline = time.monotonic() + 4
+    while True:
+        pause(90)
+        image = w.grab().toImage()
+        scale = image.devicePixelRatio()
+        if all(
+            image.pixelColor(round(x * scale), round(y * scale)).name() == "#242426"
+            for x in (w.width() - 548, w.width() - 15)
+            for y in range(12, w.height() - 12, 8)
+        ):
+            break
+        check(time.monotonic() < deadline)
+    evaluate(w, """field.value = '45123'; $('dialog button[type=submit]').click()""")
+    wait(w, "!busy && !modal.open && Number(state.project.investment)===45123")
+    evaluate(w, "$('.commands [data-do=project]').click()")
+    wait(
+        w, """modal.open && modal.querySelector('[name=investment]')?.value==='45123'"""
+    )
+    evaluate(w, "modal.querySelector('[data-do=close]').click()")
+    wait(w, "!modal.open && !busy")
 
 
 def measure(w):
@@ -107,6 +174,7 @@ def measure(w):
             continue
         peak = max(peak, sum(abs(frame[i] - dim) > 2 for i in indices))
     check(peak <= len(indices) // 100)
+    edit(w)
     return {
         "lean": int(js("document.documentElement.hasAttribute('data-lean')")),
         "reduced": int(js("reducedMotion.matches")),
@@ -122,22 +190,29 @@ def measure(w):
 def main():
     qt = app.QApplication([sys.argv[0]])
     app.configure_desktop(qt)
-    # Keep persistence private to this process; leave system motion settings alone.
-    with TemporaryDirectory() as tmp:
-        store = app.QSettings(
-            str(Path(tmp) / "probe.ini"), app.QSettings.Format.IniFormat
-        )
-        app.QSettings = lambda *_: store
-        w = app.Window()
-        try:
-            w.resize(1366, 768)
-            w.show()
+    # Use one disposable settings file for both processes, never the user's profile.
+    output = Path(sys.argv[1])
+    restart = sys.argv[2:] == ["--restart"]
+    check(restart or len(sys.argv) == 2)
+    ini = output.with_suffix(".ini")
+    check(ini.exists() == restart)
+    store = app.QSettings(str(ini), app.QSettings.Format.IniFormat)
+    app.QSettings = lambda *_: store
+    w = app.Window()
+    try:
+        w.setFixedSize(1366, 768)
+        w.show()
+        if not restart:
             result = measure(w)
-        finally:
-            w.close()
-            qt.processEvents()
-    with Path(sys.argv[1]).open("x", encoding="ascii") as output:
-        json.dump(result, output)
+        toggle(w, restart)
+        store.sync()
+    finally:
+        w.bridge.dirty = False  # Discard the synthetic project, never a user document.
+        w.close()
+        qt.processEvents()
+    if not restart:
+        with output.open("x", encoding="ascii") as f:
+            json.dump(result, f)
 
 
 if __name__ == "__main__":

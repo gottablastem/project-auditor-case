@@ -146,7 +146,6 @@ const paths = {
   time: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v7l4 2",
   settings: "M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-7 0v6",
   panel: "M3 4h18v16H3zM10 4v16",
-  pin: "m8 3 8 0-1 6 4 4v2H5v-2l4-4zM12 15v7",
 
   search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
   shield: "M12 2 3 6v5q1 7 9 11 8-4 9-11V6zM8 12l3 3 5-6",
@@ -221,13 +220,11 @@ function revealRail(reveal) {
 
 function pinRail(pin) {
   railPinned = pin;
-  $("#workspace").classList.toggle("railPinned", pin);
   revealRail(pin || (displayPref("sidebar") === "auto" && (railHovered || !!rail.querySelector(":focus-visible"))));
   syncRailControls();
 }
 
-// Both locks use the same allowlisted preference as Settings. Keep the compact
-// pin on the icon axis even when a mouse has already opened the menu.
+// Settings and the header toggle share one persistent sidebar preference.
 function applySidebar() {
   const mode = displayPref("sidebar");
   if (mode !== "auto") railHovered = false;
@@ -235,20 +232,14 @@ function applySidebar() {
 }
 
 function syncRailControls() {
-  const compact = displayPref("sidebar") === "compact";
-  const pin = rail.querySelector('[data-do="pin"]');
-  if (!pin) return; // Initial preference read precedes the first view.
-  const icons = rail.querySelector('[data-do="pinCompact"]');
-  const release = L("Return to auto-expand", "Вернуть автораскрытие");
-  icons.setAttribute("aria-pressed", compact);
-  icons.title = compact ? release : L("Pin icons only", "Закрепить только значки");
-  pin.setAttribute("aria-pressed", railPinned);
-  pin.title = railPinned ? release : L("Pin menu open", "Закрепить открытое меню");
   const toggle = $('[data-do="toggleRail"]');
-  toggle.title = compact ? L("Pin menu open", "Закрепить открытое меню")
-    : railPinned ? L("Pin icons only", "Закрепить только значки")
-    : L("Toggle menu", "Показать или скрыть меню");
-  toggle.setAttribute("aria-label", toggle.title);
+  if (!toggle) return; // Preferences may arrive before the first header.
+  const compact = displayPref("sidebar") === "compact";
+  toggle.setAttribute("aria-controls", "rail");
+  toggle.setAttribute("aria-expanded", rail.classList.contains("expanded"));
+  toggle.setAttribute("aria-pressed", compact);
+  // Keep the toggle's accessible name stable. The tooltip names the next action.
+  toggle.title = compact ? L("Expand menu", "Развернуть меню") : toggle.getAttribute("aria-label");
   updateRailHint();
 }
 
@@ -256,10 +247,7 @@ function renderRail() {
   // Retain the hit area, scroll and animation while switching pages.
   if (rail.lang !== document.documentElement.lang) {
     rail.lang = document.documentElement.lang;
-    rail.innerHTML = navigation() +
-      '<div class="railModes" role="group" aria-label="' + L("Sidebar", "Боковое меню") + '">' +
-      tool("pinCompact", "pin", L("Icons only", "Только значки")) +
-      tool("pin", "panel", L("Pin menu open", "Закрепить открытое меню"), true) + "</div>";
+    rail.innerHTML = navigation();
   }
   const selected = rail.querySelector("[aria-current]");
   if (selected?.dataset.arg !== String(page)) {
@@ -278,9 +266,6 @@ function renderRail() {
   if (count.textContent !== String(openCount)) count.textContent = openCount;
   tasks.setAttribute("aria-label", t(pages[5]) +
     (openCount ? L(" · Open: ", " · Открыто: ") + openCount : ""));
-  const toggle = $('[data-do="toggleRail"]');
-  toggle.setAttribute("aria-controls", "rail");
-  toggle.setAttribute("aria-expanded", rail.classList.contains("expanded"));
   tasks.title = tasks.getAttribute("aria-label");
   syncRailControls();
 }
@@ -339,7 +324,7 @@ function renderHeader() {
   const shortcut = /Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
   $("header").innerHTML =
     '<div class="top">' +
-    tool("toggleRail", "panel", L("Toggle menu", "Показать или скрыть меню"), true) +
+    tool("toggleRail", "panel", L("Icons only", "Только значки"), true) +
     '<strong class="product">' +
     '<svg class="productMark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">' +
     '<rect x="1" y="1" width="62" height="62" rx="14" fill="#1d1d1f" stroke="#bdcaff" stroke-opacity=".42" stroke-width="1"/>' +

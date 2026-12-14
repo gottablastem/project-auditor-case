@@ -1,7 +1,7 @@
-"""Assemble the offline test image or unpack user-fetched wheels, without networking.
+"""Unpack the locked Windows runtime locally in a clean build directory.
 
-Only --local-only is for end-user setup, from the original upstream downloads.
-The --audit-only image is internal until redistribution clearance is complete.
+Only the offline builder uses the selected local copies. Redistribution of
+the result requires separate review; no raw PySide wheels go into Setup.
 """
 
 import argparse
@@ -14,9 +14,9 @@ from pathlib import Path, PureWindowsPath
 
 HERE = Path(__file__).resolve().parent
 LOCK_SHA = "a061b0907b262bc01f5f7aeea5ac9b1cd1a51d4c820aef569d1da01dadf7db72"
-APP_VERSION = "3.0.4"
-APP_SHA = "956329bf9cd170f256cd025072bc79dcb19939fc0f534f4321d74c2308d6fac2"
-APP_SIZE = 563721
+APP_VERSION = "3.0.5"
+APP_SHA = "90e51932a7fa741d7de14fc3ba4da7de0437ba41b6c533848f55061e687c8345"
+APP_SIZE = 565067
 PTH = b"python314.zip\r\n.\r\nsite-packages\r\n"
 
 # Imports in the shipped app plus the transitive PySide6 modules. The Windows
@@ -56,8 +56,6 @@ QT = {
     "resources/qtwebengine_resources_100p.pak",
     "resources/qtwebengine_resources_200p.pak",
     "resources/v8_context_snapshot.bin",
-    "translations/qtbase_ru.qm",
-    "translations/qtwebengine_ru.qm",
     "translations/qtwebengine_locales/en-US.pak",
     "translations/qtwebengine_locales/ru.pak",
 }
@@ -97,7 +95,7 @@ def selected(package, name, local):
         if relative in QT:
             return True
         return package == "pyside6-essentials" and (
-            relative in PY_FILES or local and relative in VC | {"opengl32sw.dll"}
+            relative in PY_FILES or local and relative in VC
         )
     if root == "shiboken6":
         return relative in SHIBOKEN or local and relative in VC
@@ -152,7 +150,7 @@ def main():
     mode.add_argument(
         "--local-only",
         action="store_true",
-        help="Private installation from the user's upstream downloads",
+        help="Use the exact upstream inputs already cached on the build host",
     )
     mode.add_argument(
         "--audit-only",

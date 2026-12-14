@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       keep:
-        description: Retain the checked Windows online installer publicly for one day
+        description: Reserved for release runs; must stay off for isolated checks
         type: boolean
         default: false
 
@@ -19,9 +19,9 @@ jobs:
     if: >-
       github.repository == 'gottablastem/project-auditor-case' &&
       github.event.repository.visibility == 'public' &&
-      !github.event.repository.fork && github.ref == 'refs/heads/main'
+      !github.event.repository.fork && github.ref == 'refs/heads/verify/windows-offline-305' && !inputs.keep
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,26 +31,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.11"
-      - name: Test consent, user installation, Start, demo and removal
+      - name: Test offline user installation, branded host, editing and removal
         shell: bash
-        env:
-          PA_KEEP: ${{ inputs.keep && 'retain' || 'discard' }}
         run: |
           set -euo pipefail
           test "$RUNNER_OS/$RUNNER_ARCH/$RUNNER_ENVIRONMENT" = Windows/X64/github-hosted
           mkdir candidate
           git -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD LICENSE source tools | tar -xf - -C candidate
           cd candidate
-          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_online.py').read_bytes()).hexdigest() != '366edf64adebbf784afd2fd0b22c4ab9a751d3267f8b8e310ba1b24500196626')"
-          python -I -B tools/windows/check_online.py
-      - name: Retain only the tested online installer and its checksum
-        if: success() && inputs.keep
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: setup-windows-2025
-          path: |
-            candidate/checked/Project-Auditor-3.0.4-Windows-x64-Setup.exe
-            candidate/checked/SHA256SUMS
-          if-no-files-found: error
-          retention-days: 1
-          compression-level: 0
+          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_offline.py').read_bytes()).hexdigest() != 'e8e137daa1fefd7be9645a6bf0c9384987f19a44253cabc09ae290b0e28abe63')"
+          python -I -B tools/windows/check_offline.py
