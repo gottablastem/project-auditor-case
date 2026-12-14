@@ -2,14 +2,16 @@
 
 **Project Auditor is an offline desktop app for reviewing project budgets and tracking performance against the plan.**
 
-Before approval, analysts can check projected revenue against prices and volumes, test spending assumptions and assign discrepancies for review. Once sales begin, the same model shows how changes in volume, pricing and costs affect operating profit.
+The project grew out of a budget review question. When sales fall short, how much of the gap comes from the forecast itself?
 
-[**Download source (ZIP)**](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) · [Get the app](#get-the-app) · [Browse the code](source/) · [Data handling](#data-handling)
+In the synthetic example below, sales appear to miss the target by **\$1,430**. A calculation error accounts for **\$600**. The remaining **\$830** comes from lower volume and pricing.
+
+[Read the case study](docs/case_study.md) · [Run locally](#run-locally) · [Source code](source/) · [Data handling](#data-handling)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="revenue-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="revenue.png">
-  <img src="revenue.png" alt="Financial Audit compares the submitted revenue of $15,000 with the calculated $14,400.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/revenue-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/revenue.png">
+  <img src="docs/screenshots/revenue.png" alt="Financial Audit compares the submitted revenue of $15,000 with the calculated $14,400.">
 </picture>
 
 ## A subscription forecast
@@ -33,7 +35,7 @@ The submitted lines add up to **\$14,600**, which is \$200 above the calculation
 
 Select **Edit related task** to assign the finding to Finance. The same finding ID appears in the audit and the task list.
 
-![Action Tracker shows the first-month revenue check assigned to Finance and marked In Progress.](action-tracker.png)
+![Action Tracker shows the first-month revenue check assigned to Finance and marked In Progress.](docs/screenshots/action-tracker.png)
 
 </details>
 
@@ -75,11 +77,11 @@ Use the one-page PDF for a decision meeting, HTML or Excel for a detailed review
 
 The interface and reports support English and Russian. Settings include light and dark themes, sidebar behavior, reduced motion and privacy at startup.
 
-## Get the app
+## Run locally
 
 The download contains Python source, not a standalone installer. Use 64-bit Python 3.12 or later on a desktop supported by PySide6. The examples below use Python 3.12.
 
-Extract the ZIP or clone the repository. Open a terminal in the folder containing this README and the `source` directory. Run the commands for your system. The first install needs internet access to fetch dependencies.
+[Download the source ZIP](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing this README and the `source` directory. Run the commands for your system. The first install needs internet access to fetch dependencies.
 
 **macOS or Linux**
 
@@ -118,6 +120,10 @@ Set `PROJECT_AUDITOR_RESTRICTED=1` before launch to enforce restricted mode for 
 
 [Sample inputs](source/src/project_auditor/sample/) · [Calculation rules](source/src/project_auditor/financial_audit.py) · [Monthly comparisons](source/src/project_auditor/performance.py) · [Tests](source/tests/)
 
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) for reporting issues with synthetic data and preparing changes.
+
 ### Running the tests
 
 From `source`, activate the environment created above with `source .venv/bin/activate` (macOS or Linux) or `.\.venv\Scripts\Activate.ps1` (PowerShell). Then run:
@@ -131,7 +137,7 @@ python -m pytest -q --cov=project_auditor
 
 The [GitHub Actions workflow](.github/workflows/ci.yml) runs these checks on Linux and Windows. The tests include launching the desktop app from outside the repository and loading the sample project.
 
-### Licenses
+## Licenses
 
 Project Auditor is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
 
