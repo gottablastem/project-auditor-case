@@ -1,0 +1,5 @@
+{
+  "1": {"b2b": 96, "b2c": 58, "price": 90, "consumer_price": 85, "expenses": 17200},
+  "2": {"b2b": 110, "b2c": 64, "price": 94, "consumer_price": 87, "expenses": 16980},
+  "3": {"b2b": 129, "b2c": 75, "price": 96, "consumer_price": 88, "expenses": 18140}
+}

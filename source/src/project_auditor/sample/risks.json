@@ -1,0 +1,38 @@
+[
+  {
+    "ID": "R01",
+    "Description": "Too few subscribers renew",
+    "Category": "Market",
+    "Probability": 4,
+    "Impact": 5,
+    "Mitigation": "Gate hiring on paid renewals",
+    "Owner": "Sales lead"
+  },
+  {
+    "ID": "R02",
+    "Description": "Access logs expose sensitive activity",
+    "Category": "Data Privacy",
+    "Probability": 3,
+    "Impact": 5,
+    "Mitigation": "Minimize events and review permissions",
+    "Owner": "Privacy lead"
+  },
+  {
+    "ID": "R03",
+    "Description": "An update breaks file synchronization",
+    "Category": "Technical",
+    "Probability": 3,
+    "Impact": 3,
+    "Mitigation": "Test sync across supported clients",
+    "Owner": "Engineering"
+  },
+  {
+    "ID": "R04",
+    "Description": "Approval delays block launch",
+    "Category": "Regulatory",
+    "Probability": 4,
+    "Impact": 5,
+    "Mitigation": "Review contract terms before rollout",
+    "Owner": "Compliance"
+  }
+]

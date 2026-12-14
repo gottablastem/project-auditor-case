@@ -1,14 +1,10 @@
 # Project Auditor
 
-Business analysis case study · [На русском](README.ru.md)
+**Project Auditor is an offline desktop app for reviewing project budgets and tracking performance against the plan.**
 
-Project Auditor is a desktop application for analysts reviewing a project budget. It recalculates the forecast from the assumptions behind it, flags discrepancies and tracks the follow-up. After launch, the same plan serves as the baseline for monthly reviews.
+Before approval, analysts can check projected revenue against prices and volumes, test spending assumptions and assign discrepancies for review. Once sales begin, the same model shows how changes in volume, pricing and costs affect operating profit.
 
-This repository documents the prototype with synthetic data and screenshots. It contains no source code or installers.
-
-## A subscription forecast that doesn’t add up
-
-The plan lists **\$15,000** in first-month revenue. At \$90 each, 160 subscriptions would bring in **\$14,400**. Checking each sales line against its inputs explains only \$200 of the \$600 gap.
+[**Download source (ZIP)**](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) · [Get the app](#get-the-app) · [Browse the code](source/) · [Data handling](#data-handling)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="revenue-dark.png">
@@ -16,7 +12,11 @@ The plan lists **\$15,000** in first-month revenue. At \$90 each, 160 subscripti
   <img src="revenue.png" alt="Financial Audit compares the submitted revenue of $15,000 with the calculated $14,400.">
 </picture>
 
-In **Financial Audit**, the **Actual** column shows the figures submitted in the plan. Recorded sales appear separately in **Plan vs actual**.
+## A subscription forecast
+
+The built-in **Team Workspace** example uses synthetic data. Its first-month revenue target is **\$15,000**. The plan lists 100 team seats and 60 personal subscriptions at \$90 each. That works out to **\$14,400**.
+
+For the English interface, select **EN** in the top bar. Open **Financial Audit** and select **Revenue · Month 1**. In this view, *Actual* means the amount submitted in the plan. *Expected* is the figure calculated from the inputs.
 
 | Month one (USD) | Submitted | Quantity × price | Difference |
 |:---|---:|---:|---:|
@@ -24,34 +24,94 @@ In **Financial Audit**, the **Actual** column shows the figures submitted in the
 | Personal subscriptions | 5,100 | 60 × 90 = 5,400 | −300 |
 | **Stated total** | **15,000** | **160 × 90 = 14,400** | **+600** |
 
-The two lines add up to **\$14,600**. That is \$200 above the calculation and **\$400 below the total in the same plan**.
+The submitted lines add up to **\$14,600**, which is \$200 above the calculation and **\$400 below the stated total**. Checking the lines one at a time would miss that second gap.
 
-**Recommendation:** use \$14,400 as the working forecast. The [task for Finance](action-tracker.png) is to verify the price and subscription counts. If the extra \$400 comes from another revenue source, add it as a separate line. Otherwise, correct the total.
+**Recommendation:** use \$14,400 as the working forecast. Ask Finance to confirm the price and subscription counts, then document any additional revenue or correct the total.
 
-## How a review works
+<details>
+<summary>See the linked task in Action Tracker</summary>
 
-1. **Set up the plan.** Start a project from scratch or use a template for software subscriptions or manufacturing. Enter the inputs or import one record from JSON, CSV or XLSX. The model covers 1 to 60 months. Set the budget, opening cash, launch investment and thresholds for follow-up.
-2. **Check the figures.** Compare first-month sales, expenses and gross margin with the underlying volumes, prices and costs. Look for discrepancies with the expense ledger, possible duplicate entries and spending above budget. Check the original invoices before treating a match as a duplicate.
-3. **Test the assumptions.** Compare three editable scenarios without changing the base plan. Adjust prices, volume or costs to see the effect on profit and cash. The model also estimates break-even, cash runway, payback, NPV and IRR. For subscriptions, acquisition and churn inputs support estimates of acquisition cost and customer lifetime value.
-4. **Review the evidence.** Compare figures in a text PDF, DOCX or TXT brief with the plan. The app uses rules to match labels and amounts. Scans need OCR first. Check each match against the original. In the risk register, rate probability and impact from 1 to 5, name an owner and compare risk before and after mitigation.
-5. **Follow up.** Assign a priority, owner and due date in **Action Tracker**. Save a checkpoint before revising the plan. Review history shows which findings changed between checks. For months with reported results, **Plan vs actual** separates the combined effect of volume and sales mix from changes in pricing and expenses.
+Select **Edit related task** to assign the finding to Finance. The same finding ID appears in the audit and the task list.
 
-## Reports and data handling
+![Action Tracker shows the first-month revenue check assigned to Finance and marked In Progress.](action-tracker.png)
 
-Export a PDF decision brief, an HTML or Excel report, a CSV of findings, or a task list for manual CSV import into Jira. The app does not connect to Jira. English and Russian are available for the interface and reports. You can change the reporting currency at a manual exchange rate without changing the original inputs. Settings also cover the theme, sidebar, reduced motion and privacy at startup.
+</details>
 
-The app works offline for one user. It requires no account and does not sync projects to a server. Project files and backups use AES-256-GCM encryption. There is no passphrase recovery. By default, a copy omits extracted document text and related assignments. Original attachments stay outside the project.
+### What happened in month one
 
-**Reports and data exports are unencrypted.** Restricted mode blocks these exports and excludes document text and tasks from new copies. The operating system may still keep a recent-file history.
+In **Plan vs actual**, select month **01**. The sample records 96 team seats at \$90 and 58 personal plans at \$85. Recorded sales total **\$13,570**, or **\$830 below the recalculated plan**.
 
-## Implementation and limits
+| Revenue driver | Calculation | Effect |
+|:---|:---|---:|
+| Six fewer subscriptions | 6 × \$90 | −\$540 |
+| Lower price on 58 personal plans | 58 × \$5 | −\$290 |
 
-Python handles input validation with Pydantic and financial calculations with Decimal. PySide6 embeds the HTML, CSS and JavaScript interface in Qt WebEngine. A separate local process parses PDF, DOCX and XLSX files.
+Using the original \$15,000 as the baseline would make the sales shortfall look like \$1,430. The first \$600 of that gap was already in the budget before a single sale.
 
-The cash forecast assumes immediate payments and collections. It excludes taxes and financing costs. Checkpoints help compare reviews but do not constitute a formal approval record.
+## Review workflow
 
-## Verification
+| Task | What to check |
+|:---|:---|
+| Prepare a plan | Start with a blank plan or a template for subscriptions or manufacturing. Enter figures or import one record from JSON, CSV or XLSX. Choose a forecast period of 1 to 60 months and set alert thresholds. |
+| Check the budget | Reconcile first-month revenue, expenses and gross margin. Compare costs with the ledger and the approved budget. Check possible duplicate invoices against the originals. |
+| Test assumptions | Compare three editable scenarios without changing the base plan. Adjust prices, volume or costs to see how profit, cash and break-even change. |
+| Review documents | Compare labeled amounts in a text PDF, DOCX or TXT brief with the plan. Matching is rule-based. Check the original document and run OCR on scans before import. |
+| Assess risks | Score probability and impact on five-point scales. Assign an owner and compare initial risk with the risk remaining after mitigation. |
+| Revisit a decision | Set priorities, owners and due dates. Save a checkpoint before revising the plan, then compare findings and task status. Checkpoints are not a formal approval log. |
 
-Version 3.0.2 is a test candidate. On Linux x86-64, **243 tests passed**. One Windows launcher test was skipped. The unsigned Linux AppImage loaded the sample in an offscreen Qt session. The final Windows and macOS packages remain unverified. These checks do not establish readiness for company-wide use.
+### Financial model
 
+The model estimates cash runway, payback, net present value and internal rate of return. It assumes immediate collections and payments, excluding taxes and financing costs. For subscriptions, enter acquisition spend, new accounts and churn to estimate acquisition cost and customer lifetime value.
 
+A manual exchange rate changes the reporting currency without altering the inputs or audit results.
+
+### Reports
+
+Use the one-page PDF for a decision meeting, HTML or Excel for a detailed review, and CSV for findings. Tasks can be imported into Jira by CSV. There is no live Jira connection.
+
+The interface and reports support English and Russian. Settings include light and dark themes, sidebar behavior, reduced motion and privacy at startup.
+
+## Get the app
+
+The download contains Python source, not a standalone installer. Use 64-bit Python 3.12 or later on a desktop supported by PySide6. The examples below use Python 3.12.
+
+Extract the ZIP or clone the repository. Open a terminal in the folder containing this README and the `source` directory. Run the commands for your system. The first install needs internet access to fetch dependencies.
+
+**macOS or Linux**
+
+```sh
+cd source
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python app.py
+```
+
+**Windows PowerShell**
+
+```powershell
+cd source
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe app.py
+```
+
+For later launches, run just the last command from inside `source`. The app opens with the sample project. Choose **Project files → New project** to start with your own inputs.
+
+## Data handling
+
+The app runs locally for one user. It needs no account and does not upload documents or sync projects to a server. File dialogs and the operating system may retain recent-file history.
+
+- **Projects and backups** use AES-256-GCM encryption. There is no passphrase recovery. By default, copies omit extracted document text and the associated tasks. Original files stay outside the project.
+- **Reports and data exports** are unencrypted. Review them before sharing. Restricted mode blocks these exports and excludes document text and related tasks from new copies.
+
+## Inside the application
+
+[Python and PySide6](source/app.py) run the desktop window and native file dialogs. Qt WebEngine renders the [bundled HTML, CSS and JavaScript](source/frontend/). The [Python package](source/src/project_auditor/) validates inputs with Pydantic and calculates amounts with decimal arithmetic. A separate local process parses PDF, DOCX and XLSX files.
+
+[Sample inputs](source/src/project_auditor/sample/) · [Calculation rules](source/src/project_auditor/financial_audit.py) · [Monthly comparisons](source/src/project_auditor/performance.py) · [Tests](source/tests/)
+
+### Licenses
+
+Project Auditor is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
+
+The interface uses Onest under the [SIL Open Font License 1.1](source/frontend/fonts/OFL). Copyright 2021 [The Onest Project Authors](https://github.com/simpals/onest).

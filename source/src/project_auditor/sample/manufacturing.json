@@ -1,0 +1,45 @@
+{
+  "project": {
+    "name": "Batch 100",
+    "industry": "Manufacturing",
+    "stage": "Trial production",
+    "model": "Wholesale packaging",
+    "targets": "Ship 100 reusable crates per month",
+    "currency": "EUR",
+    "months": 6,
+    "funding": 32000,
+    "investment": 10000,
+    "budget": 45000,
+    "b2b": 100,
+    "b2c": 0,
+    "price": 90,
+    "variable": 45,
+    "growth": 0,
+    "payroll": 2200,
+    "overhead": 600,
+    "marketing": 100,
+    "business_sales": 9000,
+    "consumer_sales": 0,
+    "revenue": 9000,
+    "expenses": 7400,
+    "margin": 50,
+    "ledger_total": 7600,
+    "growth_limit": 5,
+    "variance_limit": 5
+  },
+  "actuals": {
+    "1": {"b2b":100,"b2c":0,"price":90,"consumer_price":90,"expenses":7400},
+    "2": {"b2b":90,"b2c":0,"price":90,"consumer_price":90,"expenses":7900}
+  },
+  "risks": [
+    {
+      "ID": "M01",
+      "Description": "Late material deliveries delay production",
+      "Category": "Operational",
+      "Probability": 3,
+      "Impact": 4,
+      "Mitigation": "Confirm lead times before accepting new orders",
+      "Owner": "Production lead"
+    }
+  ]
+}
