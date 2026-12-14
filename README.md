@@ -54,8 +54,4 @@ The cash forecast assumes immediate payments and collections. It excludes taxes 
 
 Version 3.0.2 is a test candidate. On Linux x86-64, **243 tests passed**. One Windows launcher test was skipped. The unsigned Linux AppImage loaded the sample in an offscreen Qt session. The final Windows and macOS packages remain unverified. These checks do not establish readiness for company-wide use.
 
-## Credits
 
-**Andrei Zhalybin (@gottablastem)** is the project author and lead developer.
-
-Development assistance: ChatGPT (OpenAI).
