@@ -1,9 +1,16 @@
 # Changelog
 
+## [3.0.5](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.5) · Windows x64
+
+- The installed Windows app now runs its main window in `ProjectAuditor.exe`. Document imports still use a separate process.
+- One button at the top left switches between icons and a full sidebar. The app remembers the selection. **Auto-expand** remains available in **Settings**.
+- **Edit plan** and **New project** reserve space for the right panel. The fields scroll separately from the heading and **Apply** button.
+- Switching scenarios updates the monthly figures without rebuilding the entire page.
+
 ## [3.0.4](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.4) · Windows x64
 
 - Online Setup installs Python and the required packages for your account. The app opens maximized and uses the Project Auditor icon for its window and Start menu shortcut.
-- Pin **Icons only** at the bottom of the sidebar to keep it compact, even on hover or keyboard focus. The app remembers your choice after restart. **Auto-expand** and **Always open** remain available in Settings.
+- **Icons only** first appeared at the bottom of the sidebar. It keeps the menu compact on hover or keyboard focus.
 - On slower devices, the workspace now moves with the sidebar instead of jumping to its final position.
 - **Edit plan** opens an opaque panel over a steady backdrop.
 

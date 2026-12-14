@@ -4,9 +4,9 @@ Use the **Team Workspace** sample or invented data. Issues and pull requests are
 
 ## Report a bug
 
-Follow the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md). Include your operating system, Python and app versions, steps to reproduce the problem, and the expected and observed results. For a calculation issue, show the formula, units and rounding.
+Follow the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md). Include your operating system, app version, installation method, steps to reproduce the problem, and the expected and observed results. If you run from source, include the Python version. For a calculation issue, show the formula, units and rounding.
 
-For security concerns, use GitHub’s private vulnerability reporting option if available. Do not post sensitive details publicly.
+For security concerns, follow the [private reporting instructions](SECURITY.md). Do not post sensitive details publicly.
 
 ## Propose a change
 

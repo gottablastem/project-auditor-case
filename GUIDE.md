@@ -4,9 +4,13 @@
 
 This guide follows the [current source](README.md#run-the-latest-source-instead). The examples use the synthetic **Team Workspace** project and USD. Use the built-in sample for the full review. Importing the project JSON alone loads the plan without the sample’s actuals, brief or risk register.
 
+**Navigation.** Select **Icons only** at the top left to keep the sidebar compact. Select **Expand menu** on the same button to keep it open. The app remembers your choice. To open the sidebar on hover or keyboard focus, choose **Settings → Appearance → Sidebar → Auto-expand**. In a narrow window, use **Sections** instead.
+
 ## 1. Bring in a plan
 
-Choose **Project files → Import JSON, CSV, XLSX**. Use [project.json](source/src/project_auditor/sample/project.json) as a template. Keep the field names unchanged, enter amounts without currency signs and use a decimal point.
+To enter a plan by hand, choose **Project files → New project**. To revise one, choose **Edit plan** in **Overview** or **Financial Audit**. In the right panel, set the forecast period in **Profile**, prices and costs in **Model**, submitted figures in **Statements** and alert thresholds in **Rules**. Scroll through the fields without losing sight of **Apply**.
+
+To import a plan, choose **Project files → Import JSON, CSV, XLSX**. Use [project.json](source/src/project_auditor/sample/project.json) as a template. Keep the field names unchanged, enter amounts without currency signs and use a decimal point.
 
 | Format | Layout |
 |:---|:---|
@@ -45,19 +49,19 @@ Changing the plan keeps reported months intact. The sample has results through m
 
 Open **Document Review** and inspect the [sample brief](source/src/project_auditor/sample/brief.txt). Line 8 states funding of 200,000. The plan uses 180,000. Ask for the funding agreement before changing either figure.
 
-For another document, choose **Select PDF, DOCX or TXT**. Use searchable text and run OCR on scans first. PDFs are limited to 100 pages. The line numbers refer to extracted text, so check the match against the original.
+For another document, choose **Select PDF, DOCX or TXT**. Use searchable text and run OCR locally on scans first. PDFs are limited to 100 pages. Line numbers refer to extracted text, so check matches against the original. Replacing or clearing the document removes assignments for its findings. Save a copy with document text and tasks first if you need to keep them.
 
 In **Review history**, choose **Record review** before changing assumptions. A checkpoint lets you compare findings later. It cannot restore earlier inputs. Changes to a finding can reset its task assignment. For a resolved first-month check, look for its last saved assignment under **Action Tracker → Inactive assignments**. It is read-only and excluded from reports.
 
 ## 4. Save, back up and restore
 
 - **Working file:** choose **Project files → Save encrypted copy** and use a unique passphrase of at least 12 characters. There is no password recovery. A project JSON export is not a backup.
-- **Document content:** copies omit extracted text and related tasks by default. In standard mode, select **Include extracted text and document tasks** to keep them. Give a filtered copy a new filename. The original attachment is never embedded.
-- **Backup:** open **Project files → Templates, procedures and backups → Create encrypted backup**. Choose a new `.audit` file in a protected location.
+- **Document content:** copies omit extracted text and related tasks by default. In standard mode, select **Include extracted text and document tasks** to keep them. If you omit document data, save under a new name. The original attachment is never embedded.
+- **Backup:** open **Project files → Templates, procedures and backups → Create encrypted backup**. Save a new `.audit` file in a protected location outside the installation folder. To keep document findings, select **Include document text and tasks** in standard mode.
 - **Recovery:** use **Restore from backup** in the same menu. Check the figures, review history and document settings, then save the restored project under another name. Test this with a sample before relying on a backup.
 
 ## 5. Share a report
 
 Reports and data exports are unencrypted. HTML and Excel reports hide risk owners and task assignees by default. Jira CSV leaves the assignee blank unless you opt in. Review free text and figures before sharing.
 
-To block unencrypted exports, choose **Settings → Privacy → Restrict this session**. The restriction lasts until you quit. It also excludes document text and related tasks from new copies. It does not erase existing files or your operating system’s recent-file history.
+To block unencrypted exports, choose **Settings → Privacy → Restrict this session**. The restriction lasts until you quit. To apply it on each launch, turn on **Restricted mode at startup** in the same section. Restricted mode excludes document text and related tasks from new copies. It does not erase existing files or your operating system’s recent-file history.

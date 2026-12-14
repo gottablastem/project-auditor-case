@@ -2,7 +2,7 @@
 
 Review budgets and compare forecasts with actual sales and costs in an offline desktop app. Trace a discrepancy to its inputs and assign a follow-up task.
 
-**[Download for Windows x64 · 3.0.4](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.4/Project-Auditor-3.0.4-Windows-x64-Setup.exe)** · [Release notes](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.4) · [SHA-256](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.4/SHA256SUMS)<br>
+**[Download for Windows x64 · 3.0.5 online setup](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.5/Project-Auditor-3.0.5-Windows-x64-Setup.exe)** · [Release notes](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.5) · [SHA-256](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.5/SHA256SUMS)<br>
 [Windows setup](#run-locally) · [macOS and Linux: run from source](#run-the-latest-source-instead) · [Source](source/) · [User guide](GUIDE.md) · [Case study](docs/case_study.md)
 
 <picture>
@@ -76,25 +76,29 @@ A manual exchange rate changes the reporting currency without altering the input
 
 Use the one-page PDF for a decision meeting, HTML or Excel for a detailed review, and CSV for findings. Import tasks into Jira by CSV. There is no live Jira connection.
 
-The interface and reports support English and Russian. Settings cover light and dark themes, sidebar behavior, reduced motion and privacy at startup.
+The interface and reports support English and Russian. In **Settings**, choose a theme, change how the sidebar opens, reduce motion or start in restricted mode.
 
 [User guide: imports, formulas and backups](GUIDE.md) · [Data handling](#data-handling)
 
 ## Run locally
 
-### Windows x64 · 3.0.4
+### Windows x64 · 3.0.5
 
-This unsigned test build requires Windows 10 version 1809 or later, or Windows 11, and 3 GB of free space.
+**Setup needs an internet connection.** Project Auditor works offline after installation. You do not need to install or select Python.
 
-1. Run `Project-Auditor-3.0.4-Windows-x64-Setup.exe` once as a standard user. No administrator access is required.
-2. Approve the one-time download of about 271 MiB from `www.python.org` and `files.pythonhosted.org`. Setup verifies each file against its SHA-256 checksum. You do not need to install or select Python.
-3. Choose **Open Project Auditor** or launch **Project Auditor** from the Start menu. Project reviews run offline.
+Use Windows 10 version 1809 or later, or Windows 11. Allow at least 3 GB of free space. The installer is unsigned.
+
+**Upgrading from 3.0.4?** [Back up your project](GUIDE.md#4-save-back-up-and-restore) outside the installation folder and close the app. Uninstall the previous version in **Windows Settings → Apps** first. Setup will not overwrite an existing Start menu shortcut.
+
+1. Check the installer’s SHA-256 against [SHA256SUMS](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.5/SHA256SUMS). Run `Project-Auditor-3.0.5-Windows-x64-Setup.exe` under your usual account. No administrator access is required.
+2. Approve the one-time download of about 271 MiB from `www.python.org` and `files.pythonhosted.org`. Setup verifies each file against its SHA-256 checksum.
+3. Select **Open Project Auditor** when Setup finishes. For later launches, use **Start → Project Auditor**.
 
 ### Run the latest source instead
 
 Use this option on **macOS or Linux**, or if you prefer running from source on Windows. You need 64-bit Python 3.12 or later and a desktop supported by PySide6. On Linux, Qt WebEngine also needs the [Qt system libraries](https://doc.qt.io/qt-6/linux-requirements.html).
 
-[Download the source ZIP](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing this README and the `source` directory. The examples below use Python 3.12.
+[Download the source ZIP](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing this README and the `source` directory. These commands use Python 3.12. The first installation normally downloads dependencies.
 
 **macOS or Linux**
 
@@ -120,6 +124,8 @@ For later launches, run the last command from inside `source` or use `Run.cmd` o
 
 ## Data handling
 
+During Windows setup, the download servers receive your IP address and file requests. Setup sends no project data.
+
 The app runs locally for one user. It needs no account and does not upload documents or sync projects to a server. The app saves preferences such as language, theme and startup privacy mode in local Qt settings. File dialogs and the operating system may retain recent-file history.
 
 - **Projects and backups** use AES-256-GCM encryption. There is no passphrase recovery. By default, copies omit extracted document text and the associated tasks. Original files stay outside the project.
@@ -129,7 +135,9 @@ Set `PROJECT_AUDITOR_RESTRICTED=1` before launch to enforce restricted mode for 
 
 ## Inside the application
 
-[Python and PySide6](source/app.py) run the desktop window and native file dialogs. Qt WebEngine renders the [bundled HTML, CSS and JavaScript](source/frontend/). The [Python package](source/src/project_auditor/) validates inputs with Pydantic and calculates amounts with decimal arithmetic. A separate local process parses PDF, DOCX and XLSX files.
+[Python and PySide6](source/app.py) run the desktop window and native file dialogs. Qt WebEngine renders the [bundled HTML, CSS and JavaScript](source/frontend/). The [Python package](source/src/project_auditor/) validates inputs with Pydantic and calculates amounts with decimal arithmetic.
+
+On Windows, [`ProjectAuditor.exe`](tools/windows/host.cs) uses the system .NET Framework to load the app’s private Python runtime in the same process. A [separate local process](source/src/project_auditor/import_worker.py) parses PDF, DOCX and XLSX files. During an import, you may briefly see `pythonw.exe`.
 
 [Sample inputs](source/src/project_auditor/sample/) · [Calculation rules](source/src/project_auditor/financial_audit.py) · [Monthly comparisons](source/src/project_auditor/performance.py) · [Tests](source/tests/)
 
@@ -139,4 +147,4 @@ Project Auditor is available under the [MIT License](LICENSE). Third-party depen
 
 The interface uses Onest under the [SIL Open Font License 1.1](source/frontend/fonts/OFL). Copyright 2021 [The Onest Project Authors](https://github.com/simpals/onest).
 
-[Report a bug or propose a change](CONTRIBUTING.md)
+[Changelog](CHANGELOG.md) · [Report a bug or propose a change](CONTRIBUTING.md) · [Report a security issue privately](SECURITY.md)
