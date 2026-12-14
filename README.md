@@ -48,6 +48,10 @@ In **Plan vs actual**, select month **01**. The sample records 96 team seats at 
 
 Using the original \$15,000 as the baseline would make the sales shortfall look like \$1,430. The first \$600 of that gap was already in the budget before a single sale.
 
+Costs came in at \$17,200 against a plan of \$16,880. Together, the \$830 sales shortfall and \$320 in extra costs increased the operating loss from \$2,480 to **\$3,630**. Review the cost overrun separately from the price and volume changes.
+
+[Plan inputs](source/src/project_auditor/sample/project.json) · [Recorded figures](source/src/project_auditor/sample/actuals.json)
+
 ## Review workflow
 
 | Task | What to check |
@@ -95,20 +99,37 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe app.py
 ```
 
-For later launches, run just the last command from inside `source`. The app opens with the sample project. Choose **Project files → New project** to start with your own inputs.
+If Windows cannot find Python 3.12, run `py -0p` to check installed versions. Substitute the version you have (for example, `py -3.13`) if it meets the requirement above. On Linux, Qt WebEngine needs a graphical desktop and the [Qt system libraries](https://doc.qt.io/qt-6/linux-requirements.html).
+
+For later launches, run the last command from inside `source` or use `Run.cmd` on Windows and `Run.command` on macOS. The app opens with the sample project. Choose **Project files → New project** to start with your own inputs.
 
 ## Data handling
 
-The app runs locally for one user. It needs no account and does not upload documents or sync projects to a server. File dialogs and the operating system may retain recent-file history.
+The app runs locally for one user. It needs no account and does not upload documents or sync projects to a server. The app saves preferences such as language, theme and startup privacy mode in local Qt settings. File dialogs and the operating system may retain recent-file history.
 
 - **Projects and backups** use AES-256-GCM encryption. There is no passphrase recovery. By default, copies omit extracted document text and the associated tasks. Original files stay outside the project.
 - **Reports and data exports** are unencrypted. Review them before sharing. Restricted mode blocks these exports and excludes document text and related tasks from new copies.
+
+Set `PROJECT_AUDITOR_RESTRICTED=1` before launch to enforce restricted mode for that session. Keep working documents and exports outside the repository. The ignore rules cover common file types and default export names, but cannot identify every sensitive file.
 
 ## Inside the application
 
 [Python and PySide6](source/app.py) run the desktop window and native file dialogs. Qt WebEngine renders the [bundled HTML, CSS and JavaScript](source/frontend/). The [Python package](source/src/project_auditor/) validates inputs with Pydantic and calculates amounts with decimal arithmetic. A separate local process parses PDF, DOCX and XLSX files.
 
 [Sample inputs](source/src/project_auditor/sample/) · [Calculation rules](source/src/project_auditor/financial_audit.py) · [Monthly comparisons](source/src/project_auditor/performance.py) · [Tests](source/tests/)
+
+### Running the tests
+
+From `source`, activate the environment created above with `source .venv/bin/activate` (macOS or Linux) or `.\.venv\Scripts\Activate.ps1` (PowerShell). Then run:
+
+```sh
+python -m pip install -e ".[dev]"
+ruff check .
+ruff format --check .
+python -m pytest -q --cov=project_auditor
+```
+
+The [GitHub Actions workflow](.github/workflows/ci.yml) runs these checks on Linux and Windows. The tests include launching the desktop app from outside the repository and loading the sample project.
 
 ### Licenses
 

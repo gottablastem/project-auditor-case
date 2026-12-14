@@ -8,7 +8,7 @@ pushd "%~dp0" || (
   exit /b 1
 )
 if not exist ".venv\Scripts\python.exe" (
-  echo Install Python 3.14 and run the setup commands in README.md first.
+  echo Use Python 3.12 or later and follow the setup steps in the repository README.md.
   popd
   if not defined check pause
   exit /b 1

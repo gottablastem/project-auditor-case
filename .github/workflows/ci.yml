@@ -1,0 +1,49 @@
+name: Desktop checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: source
+        shell: bash
+    env:
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install Linux desktop libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libxkbcommon-x11-0 libnss3 libasound2t64 libxcb-cursor0
+      - name: Install application and test tools
+        run: |
+          python -m venv .venv
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            source .venv/Scripts/activate
+          else
+            source .venv/bin/activate
+          fi
+          python -m pip install -e ".[dev]"
+          python -c "import os, sys; print(os.path.dirname(sys.executable))" >> "$GITHUB_PATH"
+      - name: Check code and formatting
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Run tests including desktop startup
+        run: python -m pytest -q --cov=project_auditor
