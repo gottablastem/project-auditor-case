@@ -7,7 +7,7 @@
 - **Edit plan** and **New project** reserve space for the right panel. The fields scroll separately from the heading and **Apply** button.
 - Switching scenarios updates the monthly figures without rebuilding the entire page.
 
-## [3.0.4](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.4) · Windows x64
+## 3.0.4 · Windows x64
 
 - Online Setup installs Python and the required packages for your account. The app opens maximized and uses the Project Auditor icon for its window and Start menu shortcut.
 - **Icons only** first appeared at the bottom of the sidebar. It keeps the menu compact on hover or keyboard focus.

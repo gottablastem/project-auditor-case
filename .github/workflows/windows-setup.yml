@@ -20,8 +20,7 @@ jobs:
       github.repository == 'gottablastem/project-auditor-case' &&
       github.event.repository.visibility == 'public' &&
       !github.event.repository.fork &&
-      (github.ref == 'refs/heads/main' ||
-       (github.ref == 'refs/heads/verify/windows-online-305' && !inputs.keep))
+      github.ref == 'refs/heads/main'
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
@@ -43,7 +42,7 @@ jobs:
           mkdir candidate
           git -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD LICENSE source tools | tar -xf - -C candidate
           cd candidate
-          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_online.py').read_bytes()).hexdigest() != '259ddb35706cd01e5507091e079b36026987af51fb4eeb6bd3c6f83a5cf9e03d')"
+          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_online.py').read_bytes()).hexdigest() != '33b1da1ec577666d5d3e92d695bd5f5f21990346367f2691d4f7b038ed234ddf')"
           python -I -B tools/windows/check_online.py
       - name: Retain only the tested online installer and its checksum
         if: success() && inputs.keep && github.ref == 'refs/heads/main'

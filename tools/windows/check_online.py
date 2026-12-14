@@ -421,13 +421,7 @@ def main():
         and len(sys.argv) == 1
         and os.environ.get("GITHUB_REPOSITORY") == "gottablastem/project-auditor-case"
         and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-        and (
-            os.environ.get("GITHUB_REF") == "refs/heads/main"
-            or (
-                os.environ.get("GITHUB_REF") == "refs/heads/verify/windows-online-305"
-                and os.environ.get("PA_KEEP") == "discard"
-            )
-        )
+        and os.environ.get("GITHUB_REF") == "refs/heads/main"
         and os.environ.get("RUNNER_OS") == "Windows"
         and os.environ.get("RUNNER_ARCH") == "X64"
         and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
