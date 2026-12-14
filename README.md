@@ -6,7 +6,7 @@ The project grew out of a budget review question. When sales fall short, how muc
 
 In the synthetic example below, sales appear to miss the target by **\$1,430**. A calculation error accounts for **\$600**. The remaining **\$830** comes from lower volume and pricing.
 
-[Read the case study](docs/case_study.md) · [Run locally](#run-locally) · [Source code](source/) · [Data handling](#data-handling)
+[**Download 3.0.2 (Python wheel)**](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project_auditor-3.0.2-py3-none-any.whl) · [Run locally](#run-locally) · [User guide](GUIDE.md) · [Case study](docs/case_study.md) · [Source code](source/) · [Data handling](#data-handling)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/revenue-dark.png">
@@ -79,9 +79,22 @@ The interface and reports support English and Russian. Settings include light an
 
 ## Run locally
 
-The download contains Python source, not a standalone installer. Use 64-bit Python 3.12 or later on a desktop supported by PySide6. The examples below use Python 3.12.
+Use **64-bit Python 3.12 or later** on a desktop supported by PySide6. The first install needs internet access to fetch dependencies. On Linux, Qt WebEngine needs a graphical desktop and the [Qt system libraries](https://doc.qt.io/qt-6/linux-requirements.html).
 
-[Download the source ZIP](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing this README and the `source` directory. Run the commands for your system. The first install needs internet access to fetch dependencies.
+### Install version 3.0.2
+
+[Download the Python wheel](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project_auditor-3.0.2-py3-none-any.whl) from the [3.0.2 release](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.2). The wheel is a Python package, not a standalone desktop installer. From the download folder, with a Python virtual environment active, run:
+
+```sh
+python -m pip install ./project_auditor-3.0.2-py3-none-any.whl
+python -m project_auditor
+```
+
+For later launches in that environment, run `python -m project_auditor`.
+
+### Run the latest source instead
+
+[Download the source ZIP](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing this README and the `source` directory. The examples below use Python 3.12.
 
 **macOS or Linux**
 
@@ -101,7 +114,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe app.py
 ```
 
-If Windows cannot find Python 3.12, run `py -0p` to check installed versions. Substitute the version you have (for example, `py -3.13`) if it meets the requirement above. On Linux, Qt WebEngine needs a graphical desktop and the [Qt system libraries](https://doc.qt.io/qt-6/linux-requirements.html).
+If Windows cannot find Python 3.12, run `py -0p` to check installed versions. Substitute the version you have (for example, `py -3.13`) if it meets the requirement above.
 
 For later launches, run the last command from inside `source` or use `Run.cmd` on Windows and `Run.command` on macOS. The app opens with the sample project. Choose **Project files → New project** to start with your own inputs.
 
@@ -126,7 +139,7 @@ See the [contribution guide](CONTRIBUTING.md) for reporting issues with syntheti
 
 ### Running the tests
 
-From `source`, activate the environment created above with `source .venv/bin/activate` (macOS or Linux) or `.\.venv\Scripts\Activate.ps1` (PowerShell). Then run:
+From `source`, activate the environment created in [the source setup](#run-the-latest-source-instead) with `source .venv/bin/activate` (macOS or Linux) or `.\.venv\Scripts\Activate.ps1` (PowerShell). Then run:
 
 ```sh
 python -m pip install -e ".[dev]"
