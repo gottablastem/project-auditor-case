@@ -33,5 +33,5 @@ jobs:
           mkdir candidate
           git -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD LICENSE source tools | tar -xf - -C candidate
           cd candidate
-          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_online.py').read_bytes()).hexdigest() != '525e79ef3d0e04ed758fce350ff191054721409ad5dddb84a039d88cde33a9d0')"
+          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_online.py').read_bytes()).hexdigest() != 'cfd2a99c60b009cee9fb41731b6b0151abe434f00f69a7f3d638c7d7531c7f3e')"
           python -I -B tools/windows/check_online.py

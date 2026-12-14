@@ -22,7 +22,7 @@ VERSION = "3.0.4"
 INPUTS = {
     "exercise_project.py": "e5532c27d371837046a8ee1510111fa2c442ac0ed3d7e9b756afd33d5d895df8",
     "../check_installer.py": "b4121bab8a695937ba4c3faff8ebadaf428f20a65226b0db4247bc53ab3fd56d",
-    "setup.py": "3cd5c3357b5c543806352389659ccfe08f9662b193a91e9c8f89d70a78af15ae",
+    "setup.py": "07b8742082c997343697fe9b243815db66dd474ce2666b6148bc98747486b877",
     "desktop.iss": "26830b65c21101ccd6f593a9bcd66396c915f21a92f1d20cda1781158b52ea68",
     "launcher.cs": "0fe989b774483650746138a3637836d484f0390699f8a62d8944d5da73b314d9",
     "bootstrap.cs": "08484b215eb557544406639288a9afbc65118e96e45eec8282487638741f438d",
@@ -285,9 +285,12 @@ def main():
         "Build launcher.cs",
         "Build bootstrap.cs",
         "Compile per-user online setup",
+        "Verified Inno Setup 6.7.1",
     }
     for line in result.stdout.decode("ascii", "ignore").splitlines():
-        if line in stages:
+        if line in stages or re.fullmatch(
+            r"Setup script error near line [0-9]{1,5}", line
+        ):
             print(line, flush=True)
     if result.returncode:
         # Never pass through compiler diagnostics or third-party logs.

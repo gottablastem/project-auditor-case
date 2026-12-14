@@ -146,6 +146,8 @@ def prepare(wheel, stage):
         (stage / name).write_text(code, encoding="utf-8")
     output = f"Project-Auditor-{version}-Windows-x64-Online-Setup"
     header = f'#define BuildVersion "{version}"\n#define OutputName "{output}"\n#define WheelName "{wheel.name}"\n'
+    # PREPROCVER comes from the signed engine, not ISCC's zero PE file version.
+    header += "#if PREPROCVER != 0x06070100\n#error Expected Inno Setup 6.7.1\n#endif\n"
     (stage / "desktop.iss").write_text(
         header + (HERE / "desktop.iss").read_text(encoding="utf-8"),
         encoding="utf-8-sig",
@@ -170,8 +172,20 @@ def run(label, args, stage):
         check=False,
     )
     if child.returncode:
+        if label == "Compile per-user online setup":
+            match = re.search(rb"Error on line ([0-9]{1,5}) ", child.stderr)
+            if match:
+                print("Setup script error near line", int(match.group(1)), flush=True)
         # Keep paths and third-party logs out of public checks.
         raise RuntimeError(f"{label}: exit {child.returncode}")
+    return child.stdout
+
+
+def verify_engine(banner):
+    prefix = b"Compiler engine version: "
+    engines = [line for line in banner.splitlines() if line.startswith(prefix)]
+    require(engines == [prefix + b"Inno Setup 6.7.1"], "Unexpected Inno Setup engine")
+    print("Verified Inno Setup 6.7.1", flush=True)
 
 
 def verify_helper(path, stage):
@@ -232,8 +246,6 @@ def compile_setup(stage):
                 $sig = Get-AuthenticodeSignature -LiteralPath $path
                 if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.GetNameInfo('SimpleName',$false) -ne 'Pyrsys B.V.') { exit 2 }
             }
-            $version = (Get-Item (Join-Path $folder 'ISCC.exe')).VersionInfo
-            if ($version.FileMajorPart -ne 6 -or $version.FileMinorPart -lt 7) { exit 3 }
             """,
         ],
         stage,
@@ -270,11 +282,13 @@ def compile_setup(stage):
             stage,
         )
         verify_helper(stage / output, stage)
-    run(
+    # /Qp suppresses the engine banner. Keep raw compiler output private.
+    banner = run(
         "Compile per-user online setup",
-        [inno / "ISCC.exe", "/Qp", "desktop.iss"],
+        [inno / "ISCC.exe", "desktop.iss"],
         stage,
     )
+    verify_engine(banner)
 
 
 def build(wheel, output):
