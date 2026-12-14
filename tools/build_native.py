@@ -19,7 +19,7 @@ from pathlib import Path
 NATIVE = Path(__file__).resolve().with_name("native")
 WHEEL = "project_auditor-3.0.5-py3-none-any.whl"
 SHA256 = "90e51932a7fa741d7de14fc3ba4da7de0437ba41b6c533848f55061e687c8345"
-WINDOWS = "Project-Auditor-3.0.5-Windows-x64-Setup.exe"
+WINDOWS = "Project-Auditor-3.0.5-Windows-x64-Python-Launcher.exe"
 MACOS = "Project-Auditor-3.0.5-macOS-arm64.dmg"
 RESOURCES = {
     "Wheel": WHEEL,

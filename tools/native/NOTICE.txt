@@ -14,7 +14,7 @@ ensurepip from python.org, installed separately. A compatible OS and binary
 wheels must be available. The Windows build targets x64 with .NET Framework
 4.8. On macOS use Apple Silicon (arm64) and macOS 14 or newer. Intel Macs
 are not supported by this binary-only dependency set.
-Windows: run the setup EXE as a standard user. macOS: copy Project Auditor.app
+Windows: run the Python launcher as a standard user. macOS: copy Project Auditor.app
 to your user Applications folder before opening it. This build has no trusted
 publisher signature or Apple notarization. Follow your IT policy. Do not
 disable operating-system protections.

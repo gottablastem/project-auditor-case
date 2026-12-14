@@ -24,14 +24,12 @@ HERE = Path(__file__).resolve().parent
 VERSION = "3.0.5"
 INPUTS = {
     "exercise_project.py": "e1f0c6fbe23f6eb730792ec1c47bd60f52e50342243996e4c57d28c3d5b9b135",
-    "../check_installer.py": "130fcfe10c69f7ac84e1ea1c13055b3ad287de5ba3fca5f2bf70c36abc8ec8ec",
-    "setup.py": "944ecfc8cb74b138ee66ed2c509627b0886904222dd87e87c3e1f41995f29df1",
+    "../check_installer.py": "fb42e34b4cb439cbb1e278f721efb9c65fac5b7c2503d0ca8c4bc6cc7a9b9e20",
+    "setup.py": "19d9f1e3e687032ef2749c0c698019094ee39101a7e5d6429c150e309be557ad",
     "desktop.iss": "29597db440c018e6a987a54d7fc800578670697b5618539da2e06b33e723228a",
     "exercise_performance.py": "a841d0706bfbab333e9a82acec0018378c8a6e9d5429291a50aacbbce66752e0",
     "bootstrap.cs": "08484b215eb557544406639288a9afbc65118e96e45eec8282487638741f438d",
-    "host.c": "77a89d5e8df93d5bcae1161013224dcd9509c59e4ea84791b571dccbf558c0b4",
-    "host.rc": "64fb2ead6d5df3a564b6a07049f835d302efc2923f69a1549ae9956aab1fff6c",
-    "host.py": "112eb2c94bd616a6c5a465b316a635cbf165199571785eea3f91b03e06dc5d4a",
+    "host.cs": "46429cc19b8937e588e6d2b18e31b06a3266a5caacbc0b93f72fffa64da7fdf9",
     "bundle.py": "d6b8e919a09a7101750d094fc86d0aab1cf3b29ccb5dbc6a51c4e4d159a57419",
     "windows-inputs.json": "a061b0907b262bc01f5f7aeea5ac9b1cd1a51d4c820aef569d1da01dadf7db72",
     "verify_runtime.py": "baf2c829f16a9a82cb01f8b2a51e5eea8954c7feeb216f660283a2fc836c8bf6",
@@ -50,7 +48,7 @@ EVENTS = {
     "22-archives": "Checked installed runtime against all 21 source archives and app wheel",
     "start-link": "Shortcut, AppUserModelID, Project Auditor name and file description verified",
     "maximized-icons": "Maximized window belongs to ProjectAuditor.exe with local Qt and Python; both icon handles present",
-    "sample": "Installed native host rendered the offline sample",
+    "sample": "Installed ProjectAuditor.exe rendered the offline sample",
     "network-denied": "Installed interpreter denied outbound TCP by Windows (WSAEACCES)",
     "parser-and-vault": "AppID, icon resolutions, pythonw DOCX worker and encrypted sample verified",
     "project-window": "Measured the editor and saved and reopened a synthetic CAPEX change",
@@ -452,17 +450,14 @@ def main():
     )
     stages = {
         "Check Microsoft and Inno Setup publishers",
-        "Build desktop host",
+        "Build host.cs",
         "Build bootstrap.cs",
         "Compile per-user online setup",
         "Verified Inno Setup 6.7.1",
     }
     for line in result.stdout.decode("ascii", "ignore").splitlines():
         if line in stages or re.fullmatch(
-            r"Setup script error near line [0-9]{1,5}|"
-            r"LNK[0-9]{4}(?: (?:__security_cookie|__security_check_cookie|__GSHandlerCheck|"
-            r"__chkstk|memcpy|memmove|memset|memcmp|wcslen|__guard_dispatch_icall_fptr|"
-            r"__guard_check_icall_fptr|StartAuditor))?",
+            r"Setup script error near line [0-9]{1,5}|CS[0-9]{4}",
             line,
         ):
             print(line, flush=True)

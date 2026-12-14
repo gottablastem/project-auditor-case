@@ -51,7 +51,7 @@ jobs:
           mkdir candidate
           git -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD LICENSE source tools | tar -xf - -C candidate
           cd candidate
-          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/check_installer.py').read_bytes()).hexdigest() != '130fcfe10c69f7ac84e1ea1c13055b3ad287de5ba3fca5f2bf70c36abc8ec8ec')"
+          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/check_installer.py').read_bytes()).hexdigest() != 'fb42e34b4cb439cbb1e278f721efb9c65fac5b7c2503d0ca8c4bc6cc7a9b9e20')"
           python -I tools/check_installer.py
       - name: Retain only the checked package and its checksum
         if: success() && inputs.keep

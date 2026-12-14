@@ -18,7 +18,7 @@ WHEEL_HASH = "90e51932a7fa741d7de14fc3ba4da7de0437ba41b6c533848f55061e687c8345"
 WINDOWS = sys.platform == "win32"
 NATIVE = ROOT / "tools/native"
 NAME = "Project-Auditor-3.0.5-" + (
-    "Windows-x64-Setup.exe" if WINDOWS else "macOS-arm64.dmg"
+    "Windows-x64-Python-Launcher.exe" if WINDOWS else "macOS-arm64.dmg"
 )
 # Changes to the installer or its notices require rechecking the recipe.
 INPUTS = {
@@ -27,9 +27,9 @@ INPUTS = {
     "source/frontend/fonts/OFL": "7805ccc507e6dc0c0796f1afa4f03ad413a9d302a30a24f8dbeb1aeef07a6c17",
     "source/frontend/project-auditor.ico": "caaa14e886ab3174a41b1e16fa86d1500dac31b70fc1e030e5baf95dba5dedb3",
     "source/frontend/project-auditor.png": "b0537e00ef0c884e6c895cad9020d4d27307e51f8022c45700d554ba2fc17c45",
-    "tools/build_native.py": "b628a5e6135f2e280e33e4109e8d7279fec296fdeeb91b0ec8c90f4050b49cd8",
+    "tools/build_native.py": "b39ccf85b741549642b555f156040b13f12c30a18f9f479e999f740a0352edd5",
     "tools/native/prepare.py": "0b2532b2cd4fc83dea4472b7715e8d786b5ceb257e40d5aa1b612d14641b426d",
-    "tools/native/NOTICE.txt": "ccd8619d371a5e05c153c8f07cb60744cb95eb887c2cb8b0878a2151865544b1",
+    "tools/native/NOTICE.txt": "daffe4ba73713aa3eec22fc662b9f2ccb76fc1e7fbd07dbf32042283e20e936d",
     "tools/native/windows.cs": "53a2cd1582b2e5b8ef54de0ac091301a3b8bdcc413915b811920c33917b3c847",
     "tools/native/macos.m": "dba2701820ea611e2fa25dc03474d7982e331a9e0df41e989c1390f840b20de3",
 }
