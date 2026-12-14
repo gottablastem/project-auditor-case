@@ -1,6 +1,7 @@
 """Build and test the online wizard on a disposable windows-2025 runner.
 
-No release, artifact uploads, browser automation, credentials or other accounts.
+No release, browser automation, credentials or other accounts. Only the tested
+online installer and its checksum can be retained, after the last check.
 The hosted runner normally has admin rights. Use Windows Basic User for all
 installer/UI interactions and refuse to continue if it is still an administrator.
 """
@@ -29,7 +30,7 @@ INPUTS = {
     "bundle.py": "14da5c0bc80a214a17ea59576ba8b3dd31c0333091043f2e647a9dbd67e9e804",
     "windows-inputs.json": "a061b0907b262bc01f5f7aeea5ac9b1cd1a51d4c820aef569d1da01dadf7db72",
     "verify_runtime.py": "baf2c829f16a9a82cb01f8b2a51e5eea8954c7feeb216f660283a2fc836c8bf6",
-    "exercise.py": "5211ee905a60a63a519b4ead4a6c66ec57976830856da71697476626426ee4e8",
+    "exercise.py": "40e9e81e0317390ee84609c42bad661111b489828cc98de43f12d9b035e39434",
 }
 EVENTS = {
     "basic-user": "No admin rights or Python commands on PATH",
@@ -252,6 +253,30 @@ def test_as_user(test):
     raise SystemExit("Windows setup test timed out")
 
 
+def stage_checked(setup, sha, dest):
+    name = f"Project-Auditor-{VERSION}-Windows-x64-Setup.exe"
+    check(setup.is_file() and not setup.is_symlink(), "Invalid Setup file")
+    data = setup.read_bytes()
+    check(
+        0 < len(data) < 8 * 1024**2
+        and data.startswith(b"MZ")
+        and hashlib.sha256(data).hexdigest() == sha,
+        "Setup changed after the test",
+    )
+    dest.mkdir()
+    with (dest / name).open("xb") as stream:
+        stream.write(data)
+    check(digest(dest / name) == sha, "Setup copy changed")
+    with (dest / "SHA256SUMS").open("x", encoding="ascii", newline="\n") as stream:
+        stream.write(f"{sha}  {name}\n")
+    check(
+        {p.name for p in dest.iterdir()} == {name, "SHA256SUMS"}
+        and all(p.is_file() and not p.is_symlink() for p in dest.iterdir()),
+        "Unexpected output",
+    )
+    print(f"Checked online installer: {name} ({len(data)} bytes), SHA-256 {sha}")
+
+
 def main():
     check(
         sys.platform == "win32"
@@ -309,12 +334,14 @@ def main():
     recipe.no_build_paths(setup, test)
     sha = digest(setup)
     print(
-        f"Test only: {setup.name} ({setup.stat().st_size} bytes), SHA-256 {sha}",
+        f"Testing {setup.name} ({setup.stat().st_size} bytes), SHA-256 {sha}",
         flush=True,
     )
     with offline_desktop():
         test_as_user(test)
     check(digest(setup) == sha, "Setup changed during testing")
+    if os.environ.get("PA_KEEP") == "retain":
+        stage_checked(setup, sha, HERE.parents[1] / "checked")
 
 
 if __name__ == "__main__":

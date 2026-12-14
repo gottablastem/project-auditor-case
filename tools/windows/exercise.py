@@ -267,7 +267,23 @@ class Wizard:
         if choice in (6, 7):
             # DM_GETDEFID returns the ID of the dialog's default button.
             wait_for(lambda: d.send(modal, 0x0400) == (0x534B << 16 | 7), 5)
-        target = d.ui.GetDlgItem(modal, choice)
+            target = d.ui.GetDlgItem(modal, choice)
+        else:
+            # The conflict notice has one OK button. The control ID isn't
+            # necessarily IDOK on Windows; match the actual English control.
+            check(choice == 1)
+
+            def only_ok():
+                buttons = [
+                    hw
+                    for hw in d.windows(modal)
+                    if d.kind(hw) == "Button" and d.ui.IsWindowEnabled(hw)
+                ]
+                if len(buttons) == 1 and d.text(buttons[0]).casefold() == "ok":
+                    return buttons[0]
+                return None
+
+            target = wait_for(only_ok, 5)
         check(target and d.pid(target) == self.pid)
         d.post(target)
         wait_for(lambda: not d.ui.IsWindowVisible(modal))
@@ -313,6 +329,9 @@ class Wizard:
             ],
             1,
         )
+        # Dismissal must return to the same Ready page with no new downloads.
+        self.button("Install")
+        check(not any(p.suffix.lower() in {".whl", ".zip"} for p in TEMP.rglob("*")))
         self.desktop.post(self.button("Cancel"))
         modal = wait_for(lambda: self.modal() or self.proc.poll() is not None)
         if modal is not True:
