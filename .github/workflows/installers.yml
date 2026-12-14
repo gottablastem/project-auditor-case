@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - os: macos-15
-            file: Project-Auditor-3.0.4-macOS-arm64.dmg
+            file: Project-Auditor-3.0.5-macOS-arm64.dmg
     runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     steps:
@@ -51,7 +51,7 @@ jobs:
           mkdir candidate
           git -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD LICENSE source tools | tar -xf - -C candidate
           cd candidate
-          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/check_installer.py').read_bytes()).hexdigest() != 'b4121bab8a695937ba4c3faff8ebadaf428f20a65226b0db4247bc53ab3fd56d')"
+          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/check_installer.py').read_bytes()).hexdigest() != 'fb42e34b4cb439cbb1e278f721efb9c65fac5b7c2503d0ca8c4bc6cc7a9b9e20')"
           python -I tools/check_installer.py
       - name: Retain only the checked package and its checksum
         if: success() && inputs.keep

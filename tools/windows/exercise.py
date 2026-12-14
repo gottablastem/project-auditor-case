@@ -6,6 +6,7 @@ station can expose native windows but does not prove a visible desktop.
 """
 
 import ctypes as c
+import hashlib
 import os
 import runpy
 import shutil
@@ -16,9 +17,9 @@ from ctypes import wintypes as w
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TEST = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof304"
+TEST = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof305"
 TEMP = TEST / "downloads"
-VERSION = "3.0.4"
+VERSION = "3.0.5"
 SETUP = TEST / "out" / f"Project-Auditor-{VERSION}-Windows-x64-Online-Setup.exe"
 WHEEL = TEST / f"project_auditor-{VERSION}-py3-none-any.whl"
 STATUS = TEST / "steps.txt"
@@ -220,6 +221,10 @@ class Wizard:
 
         self.form = wait_for(find)
         self.pid = desktop.pid(self.form)
+        restrict(
+            desktop.image(self.form),
+            "setup" if not (TEST / "setup-go").exists() else "repeat",
+        )
 
     def button(self, label, timeout=30):
         d = self.desktop
@@ -253,7 +258,7 @@ class Wizard:
             None,
         )
 
-    def dialog(self, expected, choice):
+    def dialog(self, expected, choice, *, download=False):
         d = self.desktop
         modal = wait_for(self.modal)
 
@@ -285,6 +290,12 @@ class Wizard:
 
             target = wait_for(only_ok, 5)
         check(target and d.pid(target) == self.pid)
+        if download:
+            check(choice == 6 and self.pid == d.pid(self.form))
+            # The earlier decline was made with outbound access blocked. Release
+            # only the wizard's temporary test rules for the approved transfer.
+            step("approve-download")
+            wait_for(lambda: (TEST / "allow-download").is_file(), 90)
         d.post(target)
         wait_for(lambda: not d.ui.IsWindowVisible(modal))
 
@@ -319,6 +330,7 @@ class Wizard:
                 "IP address",
             ],
             6 if accept else 7,
+            download=accept,
         )
 
     def conflict(self):
@@ -356,11 +368,79 @@ def shortcut_check(program):
         $name = 'Project Auditor.lnk'
         $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dir $name))
         if ($shortcut.TargetPath -ne $env:PA_CHECK_TARGET -or $shortcut.Arguments) { exit 2 }
+        $version = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($env:PA_CHECK_TARGET)
+        if ($version.FileDescription -ne 'Project Auditor' -or $version.ProductName -ne 'Project Auditor') { exit 4 }
+        if ($version.FileMajorPart -ne 3 -or $version.FileMinorPart -ne 0 -or $version.FileBuildPart -ne 5) { exit 5 }
         $item = (New-Object -ComObject Shell.Application).NameSpace($dir).ParseName($name)
         if ($item.ExtendedProperty('System.AppUserModel.ID') -ne 'ProjectAuditor.Desktop') { exit 3 }
         """,
     )
     del os.environ["PA_CHECK_TARGET"]
+
+
+def restrict(image, name):
+    """Wait for the controller to verify the inner Inno binary's outbound block."""
+    with (TEST / (name + "-request")).open("x", encoding="utf-8") as f:
+        f.write(str(image))
+    step("protect-" + name)
+    wait_for(lambda: (TEST / (name + "-go")).is_file(), 100)
+
+
+def remove_installation(desktop, uninstall):
+    # The interactive confirmation lets the controller cover the temporary
+    # uninstaller process before removal. Only act on a byte-identical copy.
+    original = hashlib.sha256(uninstall.read_bytes()).digest()
+    proc = subprocess.Popen(
+        [uninstall, "/NORESTART"],
+        cwd=TEST,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    def match():
+        for h in desktop.windows():
+            if desktop.kind(h) != "#32770":
+                continue
+            if "Project Auditor" not in desktop.text(
+                h
+            ) or "Uninstall" not in desktop.text(h):
+                continue
+            image = desktop.image(h)
+            if image.name.lower() == "_unins.tmp" and image.is_relative_to(TEMP):
+                check(hashlib.sha256(image.read_bytes()).digest() == original)
+                return h
+        return None
+
+    modal = wait_for(match)
+    uninstall_window = Wizard.__new__(Wizard)
+    uninstall_window.desktop = desktop
+    uninstall_window.pid = desktop.pid(modal)
+    restrict(desktop.image(modal), "uninstall")
+    uninstall_window.dialog(
+        ["completely remove Project Auditor", "all of its components"], 6
+    )
+    status = wait_for(uninstall_window.modal, 150)
+
+    def confirmation():
+        text = " ".join(
+            desktop.text(h)
+            for h in desktop.windows(status)
+            if desktop.kind(h) == "Static"
+        )
+        if "Project Auditor" in text:
+            return next(
+                (
+                    t
+                    for t in ("was successfully removed", "uninstall complete")
+                    if t in text
+                ),
+                None,
+            )
+
+    uninstall_window.dialog([wait_for(confirmation, 5)], 1)
+    proc.wait(timeout=45)
+    check(proc.returncode == 0)
 
 
 def install(desktop, folder, shortcut):
@@ -406,12 +486,54 @@ def install(desktop, folder, shortcut):
     )
     check((cache.parent / WHEEL.name).read_bytes() == WHEEL.read_bytes())
     step("22-archives")
+    wait_for(lambda: (TEST / "post-install").is_file(), 90)
     desktop.post(finish)
     until_exit(wizard.proc)
     empty_downloads = not any(
         p.suffix.lower() in {".whl", ".zip"} for p in TEMP.rglob("*")
     )
     check(empty_downloads)
+
+
+def additional_motion_probe(pythonw):
+    # CI-only: no persistent settings, user preferences, broadcasts or
+    # interaction with any other desktop. Never included in the installer.
+    check((TEST / "disposable").read_text(encoding="ascii") == "windows-2025")
+    check(not c.windll.shell32.IsUserAnAdmin())
+    spi = c.windll.user32.SystemParametersInfoW
+    spi.argtypes = [w.UINT, w.UINT, w.LPVOID, w.UINT]
+    spi.restype = w.BOOL
+
+    def read():
+        flag = w.BOOL()
+        if spi(0x1042, 0, c.byref(flag), 0):
+            return bool(flag.value)
+        return None
+
+    old = read()
+    if old is not False:
+        return
+    try:
+        if not spi(0x1043, 0, 1, 0) or read() is not True:
+            return
+        # This extra observation never replaces the baseline or overrides
+        # Chromium's media query. Some runners always report reduced motion.
+        try:
+            run(
+                pythonw,
+                "-I",
+                "-B",
+                HERE / "exercise_performance.py",
+                TEST / "alternate.json",
+                timeout=70,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return
+        (TEST / "alternate-ready").touch(exist_ok=False)
+    finally:
+        if read() != old:
+            check(spi(0x1043, 0, int(old), 0))
+        check(read() == old)
 
 
 def exercise():
@@ -427,23 +549,59 @@ def exercise():
         / "Microsoft/Windows/Start Menu/Programs/Project Auditor.lnk"
     )
     install(desktop, folder, shortcut)
-    program = folder / "Project Auditor.exe"
+    program = folder / "ProjectAuditor.exe"
     pythonw = folder / "runtime/pythonw.exe"
     shortcut_check(program)
     time.sleep(1)
-    check(not desktop.app_window(pythonw))
+    check(not desktop.app_window(program))
     step("start-link")
     os.startfile(str(shortcut))
-    window = wait_for(lambda: desktop.app_window(pythonw), 60)
+    window = wait_for(lambda: desktop.app_window(program), 60)
     wait_for(lambda: desktop.ui.IsZoomed(window))
     time.sleep(2)
-    check(desktop.app_window(pythonw) == window)
+    check(desktop.app_window(program) == window)
     check(desktop.send(window, 0x007F, 0) and desktop.send(window, 0x007F, 1))
+    # Confirm that this window's actual owner hosts Python and Qt in-process.
+    os.environ["PA_OWNER_PID"] = str(desktop.pid(window))
+    os.environ["PA_RUNTIME"] = str(folder / "runtime")
+    run(
+        Path(os.environ["SystemRoot"])
+        / "System32/WindowsPowerShell/v1.0/powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        r"""
+        $ErrorActionPreference = 'Stop'
+        $modules = (Get-Process -Id ([int]$env:PA_OWNER_PID)).Modules
+        foreach ($name in 'python314.dll','Qt6Core.dll','Qt6WebEngineCore.dll') {
+            $found = @($modules | Where-Object ModuleName -eq $name)
+            if ($found.Count -ne 1 -or
+                !$found[0].FileName.StartsWith(($env:PA_RUNTIME + '\'), [StringComparison]::OrdinalIgnoreCase)) { exit 7 }
+        }
+        """,
+    )
+    del os.environ["PA_OWNER_PID"], os.environ["PA_RUNTIME"]
+    # Read-only: a Task Manager is not normally open on a hosted machine.
+    # Do not open/elevate another process or enumerate unrelated applications.
+    if any(desktop.kind(hw) == "TaskManagerWindow" for hw in desktop.windows()):
+        (TEST / "taskmgr").touch(exist_ok=False)
     step("maximized-icons")
     desktop.post(window, 0x0010)  # WM_CLOSE, normal desktop shutdown.
     wait_for(lambda: not desktop.ui.IsWindowVisible(window))
     run(program, "--smoke-test")
     step("sample")
+    # Negative control in the actual installed interpreter. Use only a port
+    # already reached to retrieve the approved CPython archive.
+    run(
+        folder / "runtime/python.exe",
+        "-I",
+        "-B",
+        "-c",
+        "import sys,socket; s=socket.socket(); s.settimeout(8); "
+        "sys.exit(0 if s.connect_ex((sys.argv[1],443)) == 10013 else 1)",
+        (TEST / "origin").read_text(encoding="ascii"),
+    )
+    step("network-denied")
     # Test document import using pythonw and its real worker, not console Python.
     fixture = TEMP / "sample.audit"
     run(
@@ -492,6 +650,27 @@ with Path(sys.argv[1]).open('xb') as f:
         timeout=90,
     )
     step("project-window")
+    run(
+        pythonw,
+        "-I",
+        "-B",
+        HERE / "exercise_project.py",
+        TEST / "project.json",
+        "--restart",
+        timeout=90,
+    )
+    step("single-toggle")
+    run(
+        pythonw,
+        "-I",
+        "-B",
+        HERE / "exercise_performance.py",
+        TEST / "performance.json",
+        timeout=90,
+    )
+    step("performance")
+    additional_motion_probe(pythonw)
+    step("session-checked")
     # Keep one unrelated, unregistered project inside the installation tree.
     extra = folder / "User sample.audit"
     with extra.open("xb") as f:
@@ -501,13 +680,7 @@ with Path(sys.argv[1]).open('xb') as f:
     check(program.read_bytes() == before and shortcut.is_file() and registry_present())
     check(extra.read_bytes() == saved and fixture.read_bytes() == saved)
     step("no-overwrite")
-    run(
-        folder / "unins000.exe",
-        "/VERYSILENT",
-        "/SUPPRESSMSGBOXES",
-        "/NORESTART",
-        timeout=150,
-    )
+    remove_installation(desktop, folder / "unins000.exe")
     wait_for(
         lambda: (
             not registry_present() and not shortcut.exists() and not program.exists()

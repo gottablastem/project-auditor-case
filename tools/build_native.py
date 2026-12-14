@@ -1,7 +1,7 @@
 """Build per-user Windows / macOS launchers. No downloads or dependency bundling.
 
 Use on the target OS: python tools/build_native.py /path/to/release.whl empty-dir
-Only the verified 3.0.4 wheel is accepted. Requires the system Windows .NET
+Only the verified 3.0.5 wheel is accepted. Requires the system Windows .NET
 Framework compiler/PowerShell or Apple command line developer tools.
 """
 
@@ -17,10 +17,10 @@ import zipfile
 from pathlib import Path
 
 NATIVE = Path(__file__).resolve().with_name("native")
-WHEEL = "project_auditor-3.0.4-py3-none-any.whl"
-SHA256 = "956329bf9cd170f256cd025072bc79dcb19939fc0f534f4321d74c2308d6fac2"
-WINDOWS = "Project-Auditor-3.0.4-Windows-x64-Setup.exe"
-MACOS = "Project-Auditor-3.0.4-macOS-arm64.dmg"
+WHEEL = "project_auditor-3.0.5-py3-none-any.whl"
+SHA256 = "90e51932a7fa741d7de14fc3ba4da7de0437ba41b6c533848f55061e687c8345"
+WINDOWS = "Project-Auditor-3.0.5-Windows-x64-Python-Launcher.exe"
+MACOS = "Project-Auditor-3.0.5-macOS-arm64.dmg"
 RESOURCES = {
     "Wheel": WHEEL,
     "Bootstrap": "prepare.py",
@@ -54,14 +54,14 @@ def payload(wheel, stage):
         wheel.name != WHEEL
         or wheel.is_symlink()
         or not wheel.is_file()
-        or wheel.stat().st_size != 563721
+        or wheel.stat().st_size != 565067
         or digest(wheel) != SHA256
     ):
-        raise ValueError("Expected the original Project Auditor 3.0.4 desktop wheel")
+        raise ValueError("Expected the original Project Auditor 3.0.5 desktop wheel")
     shutil.copyfile(wheel, stage / WHEEL)
     with zipfile.ZipFile(stage / WHEEL) as archive:
         for member, output in (
-            ("project_auditor-3.0.4.dist-info/licenses/LICENSE", "LICENSE"),
+            ("project_auditor-3.0.5.dist-info/licenses/LICENSE", "LICENSE"),
             ("project_auditor/frontend/fonts/OFL", "OFL"),
             ("project_auditor/frontend/project-auditor.png", "icon.png"),
             ("project_auditor/frontend/project-auditor.ico", "app.ico"),
@@ -155,8 +155,8 @@ def macos(stage):
         "CFBundleIconFile": "ProjectAuditor.icns",
         "CFBundleExecutable": executable.name,
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "3.0.4",
-        "CFBundleVersion": "3.0.4",
+        "CFBundleShortVersionString": "3.0.5",
+        "CFBundleVersion": "3.0.5",
         "LSMinimumSystemVersion": "14.0",
         "NSHighResolutionCapable": True,
     }

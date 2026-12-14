@@ -138,7 +138,7 @@ def prepare(wheel, stage):
         "@WHEEL@": wheel.name,
         "@WHEEL_HASH@": pins["APP_SHA"],
     }
-    for name in ("launcher.cs", "bootstrap.cs"):
+    for name in ("host.cs", "bootstrap.cs"):
         code = (HERE / name).read_text(encoding="utf-8")
         for token, value in info.items():
             code = code.replace(token, value)
@@ -172,6 +172,10 @@ def run(label, args, stage):
         check=False,
     )
     if child.returncode:
+        if label in {"Build host.cs", "Build bootstrap.cs"}:
+            errors = re.findall(rb"\bCS[0-9]{4}:", child.stdout + b"\n" + child.stderr)
+            for error in sorted(set(errors))[:8]:
+                print(error[:-1].decode("ascii"), flush=True)
         if label == "Compile per-user online setup":
             match = re.search(rb"Error on line ([0-9]{1,5}) ", child.stderr)
             if match:
@@ -258,7 +262,7 @@ def compile_setup(stage):
         encoding="ascii",
     )
     for source, output, reference in (
-        ("launcher.cs", "Project Auditor.exe", "System.Windows.Forms.dll"),
+        ("host.cs", "ProjectAuditor.exe", "System.Core.dll"),
         ("bootstrap.cs", "bootstrap.exe", "System.IO.Compression.dll"),
     ):
         run(

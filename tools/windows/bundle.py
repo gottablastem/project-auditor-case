@@ -1,7 +1,6 @@
-"""Assemble the offline test image or unpack user-fetched wheels, without networking.
+"""Install only the user's approved, hash-checked Python and Qt downloads.
 
-Only --local-only is for end-user setup, from the original upstream downloads.
-The --audit-only image is internal until redistribution clearance is complete.
+No network access here. Do not redistribute the locally prepared files.
 """
 
 import argparse
@@ -14,9 +13,9 @@ from pathlib import Path, PureWindowsPath
 
 HERE = Path(__file__).resolve().parent
 LOCK_SHA = "a061b0907b262bc01f5f7aeea5ac9b1cd1a51d4c820aef569d1da01dadf7db72"
-APP_VERSION = "3.0.4"
-APP_SHA = "956329bf9cd170f256cd025072bc79dcb19939fc0f534f4321d74c2308d6fac2"
-APP_SIZE = 563721
+APP_VERSION = "3.0.5"
+APP_SHA = "90e51932a7fa741d7de14fc3ba4da7de0437ba41b6c533848f55061e687c8345"
+APP_SIZE = 565067
 PTH = b"python314.zip\r\n.\r\nsite-packages\r\n"
 
 # Imports in the shipped app plus the transitive PySide6 modules. The Windows
@@ -56,8 +55,6 @@ QT = {
     "resources/qtwebengine_resources_100p.pak",
     "resources/qtwebengine_resources_200p.pak",
     "resources/v8_context_snapshot.bin",
-    "translations/qtbase_ru.qm",
-    "translations/qtwebengine_ru.qm",
     "translations/qtwebengine_locales/en-US.pak",
     "translations/qtwebengine_locales/ru.pak",
 }
@@ -84,10 +81,10 @@ VC = {
 }
 
 
-def selected(package, name, local):
+def selected(package, name):
     """No executable outside the pinned runtime and WebEngine process."""
     if package == "cpython":
-        return name != "python.cat" and (local or name not in VC)
+        return name != "python.cat"
     root, _, relative = name.partition("/")
     if root.endswith(".dist-info"):
         return relative in ("METADATA", "WHEEL") or relative.lower().startswith(
@@ -97,10 +94,10 @@ def selected(package, name, local):
         if relative in QT:
             return True
         return package == "pyside6-essentials" and (
-            relative in PY_FILES or local and relative in VC | {"opengl32sw.dll"}
+            relative in PY_FILES or relative in VC
         )
     if root == "shiboken6":
-        return relative in SHIBOKEN or local and relative in VC
+        return relative in SHIBOKEN or relative in VC
     if package.startswith(("pyside6", "shiboken6")):
         return False
     return not name.endswith((".pyc", ".pyo", ".exe", ".pth", ".bat", ".cmd", ".ps1"))
@@ -111,7 +108,7 @@ def require(condition):
         raise ValueError("Unexpected or incomplete package. Get a fresh installer.")
 
 
-def add_archive(item, path, output, local, written):
+def add_archive(item, path, output, written):
     # Check and unpack from the same open stream.
     package = item["name"]
     base = "runtime/" if package == "cpython" else "runtime/site-packages/"
@@ -121,7 +118,7 @@ def add_archive(item, path, output, local, written):
         with zipfile.ZipFile(stream) as archive:
             for info in archive.infolist():
                 name = info.filename
-                if info.is_dir() or not selected(package, name, local):
+                if info.is_dir() or not selected(package, name):
                     continue
                 require(
                     not PureWindowsPath(name).anchor
@@ -148,16 +145,11 @@ def main():
     parser.add_argument("--wheel", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cache", type=Path, required=True)
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument(
+    parser.add_argument(
         "--local-only",
         action="store_true",
-        help="Private installation from the user's upstream downloads",
-    )
-    mode.add_argument(
-        "--audit-only",
-        action="store_true",
-        help="Local internal review, not for redistribution",
+        required=True,
+        help="Private installation from the user-approved upstream downloads",
     )
     args = parser.parse_args()
     lock = (HERE / "windows-inputs.json").read_bytes().replace(b"\r\n", b"\n")
@@ -172,12 +164,11 @@ def main():
     )
     written = set()
     for item in items:
-        add_archive(item, args.cache / item["file"], target, args.local_only, written)
+        add_archive(item, args.cache / item["file"], target, written)
     add_archive(
         {"name": "project-auditor", "size": APP_SIZE, "sha256": APP_SHA},
         args.wheel,
         target,
-        args.local_only,
         written,
     )
     py = target / "runtime/site-packages"
@@ -242,9 +233,6 @@ def main():
         "Pinned inputs (not every optional module is installed):",
         *(f"{i['name']} {i['version']}  {i['sha256']}" for i in items),
     ]
-    if not args.local_only:
-        lines.append("INTERNAL REVIEW. Redistribution is not cleared.")
-        (target / "AUDIT-ONLY.txt").write_text(lines[-1], encoding="utf-8")
     (target / "THIRD-PARTY-NOTICES.txt").write_text(
         "\n".join(lines) + "\n", encoding="utf-8"
     )

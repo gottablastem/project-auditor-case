@@ -10,13 +10,13 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Project Auditor")]
 [assembly: AssemblyProduct("Project Auditor")]
-[assembly: AssemblyVersion("3.0.4.0")]
+[assembly: AssemblyVersion("3.0.5.0")]
 
 internal static class ProjectAuditor {
-    const string Title = "Project Auditor 3.0.4";
+    const string Title = "Project Auditor 3.0.5";
     const string WheelHash = "@WHEEL@";
     static readonly string[,] Items = {
-        { "Wheel", "project_auditor-3.0.4-py3-none-any.whl", WheelHash },
+        { "Wheel", "project_auditor-3.0.5-py3-none-any.whl", WheelHash },
         { "Bootstrap", "prepare.py", "@BOOTSTRAP@" },
         { "Notice", "NOTICE.txt", "@NOTICE@" },
         { "Legal", "LICENSE", "@LEGAL@" },
@@ -113,7 +113,7 @@ internal static class ProjectAuditor {
     static int Launch(string runtime, bool smoke) {
         string python = Path.Combine(runtime, "Scripts", smoke ? "python.exe" : "pythonw.exe");
         if (!File.Exists(Path.Combine(runtime, "pyvenv.cfg")) || !File.Exists(python) ||
-            !Directory.Exists(Path.Combine(runtime, "Lib", "site-packages", "project_auditor-3.0.4.dist-info")))
+            !Directory.Exists(Path.Combine(runtime, "Lib", "site-packages", "project_auditor-3.0.5.dist-info")))
             throw new InvalidDataException();
         return Run(python, "-I -m project_auditor" + (smoke ? " --smoke-test" : ""), runtime, smoke, false);
     }
@@ -134,7 +134,7 @@ internal static class ProjectAuditor {
             }
             string home = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             if (!Path.IsPathRooted(home)) throw new IOException();
-            string folder = Path.Combine(home, "Programs", "Project Auditor", "3.0.4");
+            string folder = Path.Combine(home, "Programs", "Project Auditor", "3.0.5");
             string target = Path.Combine(folder, "Project Auditor.exe");
             string location = Assembly.GetExecutingAssembly().Location;
             if (!String.Equals(location, target, StringComparison.OrdinalIgnoreCase)) {
@@ -142,7 +142,7 @@ internal static class ProjectAuditor {
                 return 0;
             }
             if (!Valid(folder)) throw new InvalidDataException();
-            string runtime = Path.Combine(home, "Project Auditor", "Runtime", "3.0.4");
+            string runtime = Path.Combine(home, "Project Auditor", "Runtime", "3.0.5");
             if (!Directory.Exists(runtime)) {
                 using (var picker = new OpenFileDialog()) {
                     picker.Title = "Choose your trusted 64-bit CPython 3.12-3.14 from python.org";
