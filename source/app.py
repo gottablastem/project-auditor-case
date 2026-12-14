@@ -32,6 +32,7 @@ from PySide6.QtCore import (
     QFile,
     QIODevice,
     QObject,
+    QRect,
     QSettings,
     Qt,
     QThreadPool,
@@ -40,7 +41,7 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
-from PySide6.QtGui import QColor, QIcon
+from PySide6.QtGui import QColor, QCursor, QIcon
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import (
     QWebEnginePage,
@@ -819,13 +820,63 @@ def document():
     )
 
 
+# Keep this stable across updates and identical to the Windows Start shortcut.
+WINDOWS_APP_ID = "ProjectAuditor.Desktop"
+
+
+def identify_process():
+    """Group the actual application, not its Python host, in the Windows shell."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+
+    try:
+        # Resolve the system copy only. Call before Qt can create any HWND.
+        shell = ctypes.WinDLL("shell32.dll", winmode=0x800)
+        set_id = shell.SetCurrentProcessExplicitAppUserModelID
+        set_id.argtypes = [ctypes.c_wchar_p]
+        set_id.restype = ctypes.c_long
+        return set_id(WINDOWS_APP_ID) == 0
+    except (AttributeError, OSError):
+        # A restricted desktop must still be able to open local projects.
+        return False
+
+
 def configure_desktop(application):
+    application.setApplicationDisplayName("Project Auditor")
     application.setDesktopFileName("project-auditor")
-    # Keep Finder's padded ICNS in the Dock. All other launches use the
-    # local PNG, including source runs without an application bundle.
+    # Keep Finder's padded ICNS in the Dock. Source runs use the local icon.
     if sys.platform == "darwin" and getattr(sys, "frozen", False):
         return
-    application.setWindowIcon(QIcon(str(ROOT / "frontend/project-auditor.png")))
+    icon = ROOT / "frontend/project-auditor"
+    if sys.platform == "win32":
+        native = QIcon(str(icon.with_suffix(".ico")))
+        if native.availableSizes():
+            application.setWindowIcon(native)
+            return
+    application.setWindowIcon(QIcon(str(icon.with_suffix(".png"))))
+
+
+def restore_bounds(area):
+    """Fit the unmaximized window on this monitor, in Qt logical pixels."""
+    width = min(1380, area.width() * 9 // 10)
+    height = min(900, area.height() * 5 // 6)
+    # Center relative to the work area. Absolute centers round differently
+    # on monitors to the left of, or above, the primary screen.
+    x = area.x() + (area.width() - width) // 2
+    y = area.y() + (area.height() - height) // 2
+    return QRect(x, y, width, height)
+
+
+def show_desktop(window):
+    # Pick a monitor once. Do not fight the OS when dragging, snapping,
+    # restoring or changing DPI. Wayland placement belongs to the compositor.
+    if not QApplication.platformName().startswith("wayland"):
+        screen = QApplication.screenAt(QCursor.pos()) or window.screen()
+        if screen is not None:
+            window.setScreen(screen)
+            window.setGeometry(restore_bounds(screen.availableGeometry()))
+    window.showMaximized()
 
 
 class Window(QWebEngineView):
@@ -833,8 +884,11 @@ class Window(QWebEngineView):
         super().__init__()
         self.setWindowTitle("Project Auditor")
         self.setAttribute(Qt.WA_DeleteOnClose)
-        self.resize(1380, 900)
-        self.setMinimumSize(320, 500)
+        # A 720p display at 200% can have less than 320 logical pixels
+        # of usable height after the title bar and taskbar.
+        self.setMinimumSize(320, 280)
+        if sys.platform == "win32":
+            self.setWindowIcon(QApplication.windowIcon())
         self.setContextMenuPolicy(Qt.NoContextMenu)
         self.setAcceptDrops(False)
         self.profile = QWebEngineProfile()
@@ -968,10 +1022,13 @@ def check_startup(window, app):
 
 
 if __name__ == "__main__":
+    identified = identify_process()
     app = QApplication([sys.argv[0]])
     configure_desktop(app)
     window = Window()
-    window.show()
+    show_desktop(window)
     if sys.argv[1:] == ["--smoke-test"]:
+        if not identified:
+            sys.exit("Project Auditor: Windows application identity unavailable.")
         check_startup(window, app)
     sys.exit(app.exec())

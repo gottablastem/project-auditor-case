@@ -1,9 +1,9 @@
-name: Check setup packages
+name: Check macOS app
 on:
   workflow_dispatch:
     inputs:
       keep:
-        description: Retain verified setup packages publicly for one day
+        description: Retain the checked macOS disk image publicly for one day
         type: boolean
         default: false
 
@@ -24,10 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-2025
-            file: Project-Auditor-3.0.3-Windows-x64-Setup.exe
           - os: macos-15
-            file: Project-Auditor-3.0.3-macOS-arm64.dmg
+            file: Project-Auditor-3.0.4-macOS-arm64.dmg
     runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     steps:
@@ -46,14 +44,14 @@ jobs:
         run: |
           set -euo pipefail
           case "$RUNNER_OS/$RUNNER_ARCH" in
-            Windows/X64|macOS/ARM64) ;;
+            macOS/ARM64) ;;
             *) echo "Unexpected architecture"; exit 1 ;;
           esac
           # Verify the committed bytes even when checkout converts line endings.
           mkdir candidate
           git -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD LICENSE source tools | tar -xf - -C candidate
           cd candidate
-          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/check_installer.py').read_bytes()).hexdigest() != '8bd206ccaf467f356f11a03153348b86d475d4ec32fc47824c54817357da85ad')"
+          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/check_installer.py').read_bytes()).hexdigest() != 'b4121bab8a695937ba4c3faff8ebadaf428f20a65226b0db4247bc53ab3fd56d')"
           python -I tools/check_installer.py
       - name: Retain only the checked package and its checksum
         if: success() && inputs.keep

@@ -1,9 +1,9 @@
-Project Auditor 3.0.3 | Desktop launcher, internal testing only
+Project Auditor 3.0.4 | Desktop launcher, internal testing only
 
 This is not a standalone distribution. The launcher installs no software
 globally and never requests administrator rights. It contains the original
-project_auditor-3.0.3-py3-none-any.whl (SHA-256:
-ac10d6030e10243f73f2e68383df171b6420c2b65c74d7f3a1b14f761c350714)
+project_auditor-3.0.4-py3-none-any.whl (SHA-256:
+956329bf9cd170f256cd025072bc79dcb19939fc0f534f4321d74c2308d6fac2)
 and a first-party setup helper. The wheel includes the app, its icon,
 synthetic examples, the MIT license and Onest (SIL Open Font License 1.1).
 Read LICENSE and OFL alongside this notice. No Python, Qt, Chromium or other
@@ -30,10 +30,10 @@ separately by their publishers under their own terms. Check the installed
 packages' license and notices files before deployment. Allow several GB of
 disk space. Setup fails if a binary wheel or supported Python is unavailable.
 
-Windows files: LocalAppData/Programs/Project Auditor/3.0.3 and a user Start
-menu link named Project Auditor 3.0.3. Runtime: LocalAppData/Project Auditor/
-Runtime/3.0.3. macOS runtime: ~/Library/Application Support/Project Auditor/
-Runtime/3.0.3. Do not move or remove the base Python after setup.
+Windows files: LocalAppData/Programs/Project Auditor/3.0.4 and a user Start
+menu link named Project Auditor 3.0.4. Runtime: LocalAppData/Project Auditor/
+Runtime/3.0.4. macOS runtime: ~/Library/Application Support/Project Auditor/
+Runtime/3.0.4. Do not move or remove the base Python after setup.
 To uninstall, quit Project Auditor and remove only the above version's app,
 link and runtime. Never delete the parent data directories or your work.
 There is no updater, service, automatic repair, startup item or file

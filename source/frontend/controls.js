@@ -10,6 +10,7 @@ function dialog(title, body, op = "", extra = "") {
   ].includes(op)
     ? "drawer"
     : "";
+  modal.classList.toggle("projectEditor", op === "project");
   modal.innerHTML =
     '<form autocomplete="off"><div class="sectionbar"><h2>' +
     esc(title) +
@@ -225,25 +226,43 @@ document.addEventListener("change", (e) => {
     if (focused) $("main select[name=" + name + "]")?.focus({preventScroll: true});
   }
 });
+// Titles cover mouse input. Keyboard users also need a visible label when
+// the locked rail cannot reveal its captions. Keep it outside the clipped rail.
+const railHint = document.createElement("div");
+railHint.className = "railHint";
+railHint.hidden = true;
+railHint.setAttribute("aria-hidden", "true");
+document.body.append(railHint);
+function updateRailHint() {
+  const focused = document.activeElement;
+  const target = displayPref("sidebar") === "compact" && rail.contains(focused) &&
+    focused.matches("button:focus-visible") && focused;
+  railHint.hidden = !target;
+  if (target) railHint.textContent = target.title;
+}
+
 // Keep the navigation column open until the pointer leaves, even after a page change.
 // A clicked control can retain DOM focus. Only keyboard focus holds it open.
 rail.onpointerenter = (event) => {
-  if (event.pointerType === "touch" || prefs.sidebar !== "auto") return;
+  if (event.pointerType === "touch" || displayPref("sidebar") !== "auto") return;
   railHovered = true;
   revealRail(true);
 };
 rail.onpointerleave = (event) => {
-  if (event.pointerType === "touch" || prefs.sidebar !== "auto") return;
+  if (event.pointerType === "touch" || displayPref("sidebar") !== "auto") return;
   railHovered = false;
   revealRail(!!rail.querySelector(":focus-visible"));
 };
 rail.addEventListener("focusin", (event) => {
-  if (prefs.sidebar === "auto" && event.target.matches(":focus-visible")) revealRail(true);
+  if (displayPref("sidebar") === "auto" && event.target.matches(":focus-visible")) revealRail(true);
+  else updateRailHint();
 });
 rail.addEventListener("focusout", (event) => {
+  railHint.hidden = true;
   if (!railHovered && !rail.contains(event.relatedTarget)) revealRail(false);
 });
 rail.onkeydown = (event) => {
+  if (event.key === "Escape") railHint.hidden = true;
   if (!event.target.matches("[data-do=nav]")) return;
   const items = [...rail.querySelectorAll("[data-do=nav]")];
   const i = items.indexOf(event.target);
@@ -357,14 +376,18 @@ document.addEventListener("click", (e) => {
       navigate(arg);
       break;
     case "toggleRail":
-      if (railPinned) pinRail(false);
+      if (railPinned) setPref("sidebar", "compact");
+      else if (displayPref("sidebar") === "compact") setPref("sidebar", "pinned");
       else revealRail(!rail.classList.contains("expanded"));
       if (!e.detail && rail.classList.contains("expanded")) {
         rail.querySelector("[aria-current]").focus();
       }
       break;
+    case "pinCompact":
+      setPref("sidebar", displayPref("sidebar") === "compact" ? "auto" : "compact");
+      break;
     case "pin":
-      pinRail(!railPinned);
+      setPref("sidebar", railPinned ? "auto" : "pinned");
       break;
     case "sectionMenu":
       dialog(L("Workspace sections", "Разделы проекта"), navigation(true));

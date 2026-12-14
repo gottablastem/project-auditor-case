@@ -1,0 +1,37 @@
+name: Test Windows setup
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-setup
+  cancel-in-progress: false
+
+jobs:
+  install:
+    if: >-
+      github.repository == 'gottablastem/project-auditor-case' &&
+      github.event.repository.visibility == 'public' &&
+      !github.event.repository.fork && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.11"
+      - name: Test consent, user installation, Start, demo and removal
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_OS/$RUNNER_ARCH/$RUNNER_ENVIRONMENT" = Windows/X64/github-hosted
+          mkdir candidate
+          git -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD LICENSE source tools | tar -xf - -C candidate
+          cd candidate
+          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_online.py').read_bytes()).hexdigest() != '525e79ef3d0e04ed758fce350ff191054721409ad5dddb84a039d88cde33a9d0')"
+          python -I -B tools/windows/check_online.py

@@ -197,7 +197,7 @@ function navigation(sheet = false) {
   const section = (i) => {
     const title = esc(t(pages[i]));
     return (
-      '<button data-do="nav" data-arg="' + i + '" aria-label="' + title + '" ' +
+      '<button data-do="nav" data-arg="' + i + '" title="' + title + '" aria-label="' + title + '" ' +
       (i === page ? 'aria-current="page"' : "") + ">" +
       glyph(sectionIcons[i]) + "<span>" + title + "</span></button>"
     );
@@ -213,7 +213,7 @@ function navigation(sheet = false) {
   );
 }
 function revealRail(reveal) {
-  const expanded = railPinned || reveal;
+  const expanded = railPinned || (displayPref("sidebar") !== "compact" && reveal);
   if (rail.classList.contains("expanded") === expanded) return;
   rail.classList.toggle("expanded", expanded);
   $('[data-do="toggleRail"]')?.setAttribute("aria-expanded", expanded);
@@ -222,8 +222,34 @@ function revealRail(reveal) {
 function pinRail(pin) {
   railPinned = pin;
   $("#workspace").classList.toggle("railPinned", pin);
-  $('[data-do="pin"]')?.setAttribute("aria-pressed", pin);
-  revealRail(pin || (prefs.sidebar === "auto" && (railHovered || !!rail.querySelector(":focus-visible"))));
+  revealRail(pin || (displayPref("sidebar") === "auto" && (railHovered || !!rail.querySelector(":focus-visible"))));
+  syncRailControls();
+}
+
+// Both locks use the same allowlisted preference as Settings. Keep the compact
+// pin on the icon axis even when a mouse has already opened the menu.
+function applySidebar() {
+  const mode = displayPref("sidebar");
+  if (mode !== "auto") railHovered = false;
+  pinRail(mode === "pinned");
+}
+
+function syncRailControls() {
+  const compact = displayPref("sidebar") === "compact";
+  const pin = rail.querySelector('[data-do="pin"]');
+  if (!pin) return; // Initial preference read precedes the first view.
+  const icons = rail.querySelector('[data-do="pinCompact"]');
+  const release = L("Return to auto-expand", "Вернуть автораскрытие");
+  icons.setAttribute("aria-pressed", compact);
+  icons.title = compact ? release : L("Pin icons only", "Закрепить только значки");
+  pin.setAttribute("aria-pressed", railPinned);
+  pin.title = railPinned ? release : L("Pin menu open", "Закрепить открытое меню");
+  const toggle = $('[data-do="toggleRail"]');
+  toggle.title = compact ? L("Pin menu open", "Закрепить открытое меню")
+    : railPinned ? L("Pin icons only", "Закрепить только значки")
+    : L("Toggle menu", "Показать или скрыть меню");
+  toggle.setAttribute("aria-label", toggle.title);
+  updateRailHint();
 }
 
 function renderRail() {
@@ -231,10 +257,15 @@ function renderRail() {
   if (rail.lang !== document.documentElement.lang) {
     rail.lang = document.documentElement.lang;
     rail.innerHTML = navigation() +
-      tool("pin", "pin", L("Keep menu open", "Закрепить меню"));
+      '<div class="railModes" role="group" aria-label="' + L("Sidebar", "Боковое меню") + '">' +
+      tool("pinCompact", "pin", L("Icons only", "Только значки")) +
+      tool("pin", "panel", L("Pin menu open", "Закрепить открытое меню"), true) + "</div>";
   }
-  rail.querySelector("[aria-current]")?.removeAttribute("aria-current");
-  rail.querySelector('[data-arg="' + page + '"]').setAttribute("aria-current", "page");
+  const selected = rail.querySelector("[aria-current]");
+  if (selected?.dataset.arg !== String(page)) {
+    selected?.removeAttribute("aria-current");
+    rail.querySelector('[data-arg="' + page + '"]').setAttribute("aria-current", "page");
+  }
   const tasks = rail.querySelector('[data-arg="5"]');
   const openCount = state.actions.filter((a) => a.Status !== "Done").length;
   let count = tasks.querySelector(".openCount");
@@ -244,13 +275,14 @@ function renderRail() {
     tasks.append(count);
   }
   count.hidden = !openCount;
-  count.textContent = openCount;
+  if (count.textContent !== String(openCount)) count.textContent = openCount;
   tasks.setAttribute("aria-label", t(pages[5]) +
     (openCount ? L(" · Open: ", " · Открыто: ") + openCount : ""));
   const toggle = $('[data-do="toggleRail"]');
   toggle.setAttribute("aria-controls", "rail");
   toggle.setAttribute("aria-expanded", rail.classList.contains("expanded"));
-  $('[data-do="pin"]').setAttribute("aria-pressed", railPinned);
+  tasks.title = tasks.getAttribute("aria-label");
+  syncRailControls();
 }
 
 function masthead() {
@@ -342,6 +374,7 @@ function render(refreshHeader = false) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   if (refreshHeader || headerLocale !== ru || headerTheme !== dark) renderHeader();
   renderRail();
+  const direction = motion.beginChapter(layout);
   $("main").innerHTML =
     masthead() +
     [
@@ -363,7 +396,7 @@ function render(refreshHeader = false) {
   if (page === 0 || page === 2) mountChart();
   if (page === 1) mountAudit();
   enhanceTables();
-  motion.render(layout);
+  motion.render(layout, direction);
 }
 let onLoad;
 function run(op, data = {}, focus = "") {
@@ -487,7 +520,7 @@ window.addEventListener("DOMContentLoaded", () => {
       ru = prefs.language === "ru";
       updatePalette();
       updateMotionPreference();
-      pinRail(prefs.sidebar === "pinned");
+      applySidebar();
       run("view");
     });
   });

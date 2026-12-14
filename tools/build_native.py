@@ -1,7 +1,7 @@
 """Build per-user Windows / macOS launchers. No downloads or dependency bundling.
 
 Use on the target OS: python tools/build_native.py /path/to/release.whl empty-dir
-Only the verified 3.0.3 wheel is accepted. Requires the system Windows .NET
+Only the verified 3.0.4 wheel is accepted. Requires the system Windows .NET
 Framework compiler/PowerShell or Apple command line developer tools.
 """
 
@@ -17,10 +17,10 @@ import zipfile
 from pathlib import Path
 
 NATIVE = Path(__file__).resolve().with_name("native")
-WHEEL = "project_auditor-3.0.3-py3-none-any.whl"
-SHA256 = "ac10d6030e10243f73f2e68383df171b6420c2b65c74d7f3a1b14f761c350714"
-WINDOWS = "Project-Auditor-3.0.3-Windows-x64-Setup.exe"
-MACOS = "Project-Auditor-3.0.3-macOS-arm64.dmg"
+WHEEL = "project_auditor-3.0.4-py3-none-any.whl"
+SHA256 = "956329bf9cd170f256cd025072bc79dcb19939fc0f534f4321d74c2308d6fac2"
+WINDOWS = "Project-Auditor-3.0.4-Windows-x64-Setup.exe"
+MACOS = "Project-Auditor-3.0.4-macOS-arm64.dmg"
 RESOURCES = {
     "Wheel": WHEEL,
     "Bootstrap": "prepare.py",
@@ -54,16 +54,17 @@ def payload(wheel, stage):
         wheel.name != WHEEL
         or wheel.is_symlink()
         or not wheel.is_file()
-        or wheel.stat().st_size != 536513
+        or wheel.stat().st_size != 563721
         or digest(wheel) != SHA256
     ):
-        raise ValueError("Expected the original Project Auditor 3.0.3 desktop wheel")
+        raise ValueError("Expected the original Project Auditor 3.0.4 desktop wheel")
     shutil.copyfile(wheel, stage / WHEEL)
     with zipfile.ZipFile(stage / WHEEL) as archive:
         for member, output in (
-            ("project_auditor-3.0.3.dist-info/licenses/LICENSE", "LICENSE"),
+            ("project_auditor-3.0.4.dist-info/licenses/LICENSE", "LICENSE"),
             ("project_auditor/frontend/fonts/OFL", "OFL"),
             ("project_auditor/frontend/project-auditor.png", "icon.png"),
+            ("project_auditor/frontend/project-auditor.ico", "app.ico"),
         ):
             (stage / output).write_bytes(archive.read(member))
     for name in ("prepare.py", "NOTICE.txt"):
@@ -98,19 +99,10 @@ def windows(stage):
         $path = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
         $sig = Get-AuthenticodeSignature -LiteralPath $path
         if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { exit 1 }
-        Add-Type -AssemblyName System.Drawing
-        $img = [Drawing.Image]::FromFile((Join-Path $PWD 'icon.png'))
-        $bmp = [Drawing.Bitmap]::new($img, 256, 256)
-        $bmp.Save((Join-Path $PWD 'small.png'), [Drawing.Imaging.ImageFormat]::Png)
-        $bmp.Dispose()
-        $img.Dispose()
     """,
         ],
         stage,
     )
-    png = (stage / "small.png").read_bytes()
-    ico = struct.pack("<HHHBBBBHHII", 0, 1, 1, 0, 0, 0, 0, 1, 32, len(png), 22) + png
-    (stage / "app.ico").write_bytes(ico)
     (stage / "app.manifest").write_text(
         '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">'
         '<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>'
@@ -163,8 +155,8 @@ def macos(stage):
         "CFBundleIconFile": "ProjectAuditor.icns",
         "CFBundleExecutable": executable.name,
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "3.0.3",
-        "CFBundleVersion": "3.0.3",
+        "CFBundleShortVersionString": "3.0.4",
+        "CFBundleVersion": "3.0.4",
         "LSMinimumSystemVersion": "14.0",
         "NSHighResolutionCapable": True,
     }

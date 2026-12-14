@@ -28,6 +28,7 @@ ASSETS = {
         "motion.js",
         "performance.js",
         "preferences.js",
+        "project-auditor.ico",
         "project-auditor.png",
         "style.css",
         "views.js",
@@ -58,6 +59,7 @@ def program(name, script, console):
     return EXE(
         modules, graph.scripts[:-2] + [scripts[script]], [],
         name=name, console=console, exclude_binaries=True, upx=False,
+        icon=str(Path.cwd() / "frontend/project-auditor.ico") if sys.platform == "win32" else None,
     )
 
 parts = (
@@ -66,7 +68,7 @@ parts = (
 )
 if sys.platform == "darwin":
     BUNDLE(*parts, name="Project Auditor.app", bundle_identifier="org.projectauditor.desktop",
-           version="3.0.3", info_plist={"LSBackgroundOnly": False})
+           version="3.0.4", info_plist={"LSBackgroundOnly": False})
 else:
     COLLECT(*parts, name="Project Auditor", upx=False)
 """
@@ -174,7 +176,7 @@ def qualify(tmp):
     if not program.is_file():
         raise SystemExit("Desktop executable not found")
     print(
-        "Verified 20 resources; entry SHA-256:",
+        "Verified 21 resources; entry SHA-256:",
         hashlib.sha256(program.read_bytes()).hexdigest(),
     )
     empty = tmp / "empty"

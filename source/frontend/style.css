@@ -173,24 +173,17 @@ select option {
   #workspace { transition: grid-template-columns 245ms cubic-bezier(.3, 0, .2, 1); }
   #workspace:has(> #rail.expanded) { transition-duration: 315ms; }
 }
-/* Under pressure, reserve the menu's space once, and release it only after
-   the edge returns. The live document stays clear of the menu throughout. */
+/* Keep the same grid edge on slower devices. Animating a separate width
+   moved the worksheet a full track before the menu had caught up. */
 @media (width > 1150px) and (prefers-reduced-motion: no-preference) {
-  :root[data-lean] #workspace {
-    --return: 205ms;
-    --outward: 265ms;
-    background: var(--surface);
-    transition: grid-template-columns 0s var(--return);
+  :root[data-lean] #workspace, :root[data-lean] #workspace:has(> #rail.expanded) {
+    transition: grid-template-columns 290ms cubic-bezier(.27, .12, .43, .98);
   }
-  :root[data-lean] #workspace:has(> #rail.expanded) { transition: none; }
-  :root[data-lean] #rail {
-    width: var(--rail-size);
-    transition: width var(--return) var(--ease-out);
-  }
-  :root[data-lean] #rail.expanded {
-    width: var(--rail-wide);
-    transition-duration: var(--outward);
-  }
+  /* Let the sliding edge reveal labels instead of compositing each one. */
+  :root[data-lean] #rail .navGroup::before,
+  :root[data-lean] #rail button span,
+  :root[data-lean] #rail .navGroup .navLabel,
+  :root[data-lean] #rail .openCount { transition: none; }
 }
 :root[data-lean] dialog::backdrop { animation: none; }
 #workspace > header {
@@ -351,9 +344,36 @@ select option {
   border-radius: 0 3px 3px 0;
   background: var(--accent);
 }
-#rail [data-do="pin"] { margin-block: 9px 14px; }
+#rail .railModes {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin: 9px 9px 14px;
+}
+#rail .railModes button { margin: 0; width: auto; }
+#rail [data-do="pinCompact"] { flex: 1; padding-right: 4px; }
+#rail .railModes [data-do="pin"] { flex: none; width: 40px; padding-inline: 10px; }
+#rail:not(.expanded) [data-do="pin"] { display: none; }
+#rail button:focus-visible { anchor-name: --rail-focus; }
+.railHint {
+  position: fixed;
+  position-anchor: --rail-focus;
+  top: anchor(center);
+  left: calc(anchor(right) + 14px);
+  transform: translateY(-50%);
+  position-visibility: anchors-visible;
+  z-index: 8;
+  pointer-events: none;
+  padding: 6px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--control-radius);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13px;
+}
+@media (max-width: 1150px) { .railHint { display: none; } }
 #rail [aria-pressed=true] { color: var(--accent); }
-#rail [aria-pressed=false] .icon { transform: rotate(35deg); }
+#rail [data-do="pinCompact"][aria-pressed=false] .icon { transform: rotate(35deg); }
 .openCount { margin-left: auto; font-size: 12px; }
 #rail button span, #rail .navLabel, #rail .openCount {
   opacity: 0;
@@ -373,13 +393,13 @@ select option {
   :root:not([data-lean]) #rail.expanded .navGroup::before { transform: scaleX(.2); }
   :root:not([data-lean]) #rail:not(.expanded) .navLabel { transform: translateX(-8px); }
   #rail .sections .navGroup .navLabel { transition-property: opacity, transform; }
-  #rail [data-do="pin"] .icon { transition: transform 230ms var(--ease-out); }
+  #rail [data-do="pinCompact"] .icon { transition: transform 230ms var(--ease-out); }
   #rail button span, #rail .navLabel, #rail .openCount {
     transition: opacity 100ms ease;
   }
   #rail .navGroup:nth-child(2) { --reveal: 100ms; }
   #rail .navGroup:nth-child(3) { --reveal: 120ms; }
-  #rail .navGroup:nth-child(4), #rail [data-do="pin"] { --reveal: 140ms; }
+  #rail .navGroup:nth-child(4), #rail .railModes { --reveal: 140ms; }
   #rail.expanded button span, #rail.expanded .navLabel, #rail.expanded .openCount {
     transition-duration: 165ms;
     transition-delay: var(--reveal, 80ms);
@@ -389,7 +409,7 @@ select option {
 @media (max-height: 767px) {
   .sections { padding-block: 8px; }
   .sections .navGroup + .navGroup { margin-top: 5px; }
-  #rail [data-do="pin"] { margin-block: 5px; }
+  #rail .railModes { margin-block: 5px; }
 }
 @media (max-height: 719px) {
   #rail button { min-height: 36px; padding-block: 6px; }
@@ -1479,8 +1499,8 @@ progress::-webkit-progress-value {
 .sheetNav button[aria-current] {background: var(--field); color: var(--accent);}
 .settingsActions button {display:flex; align-items:center; gap:12px; text-align:left;}
 @media (prefers-reduced-motion: no-preference) {
-  /* Only the backdrop fades. The surface has one owner in motion.sheet(). */
-  dialog::backdrop { animation: plot-fade 145ms ease; }
+  /* Do not fade the entire workspace while the project editor slides in. */
+  dialog:not(.projectEditor)::backdrop { animation: plot-fade 145ms ease; }
   .finding[open] .detail { animation: page-enter 270ms var(--ease-out) both; }
 }
 @keyframes page-enter { from { opacity: .76; transform: translateY(4px); } }

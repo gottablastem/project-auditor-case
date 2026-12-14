@@ -2832,12 +2832,13 @@ def test_low_power_motion_reserves_space_across_reversals(preference_window):
             field.focus();
             for (let i=0; i<10; i++) {
                 revealRail(i % 2 === 0);
-                for (const effect of rail.getAnimations()) {
-                    if (effect.transitionProperty === "width")
+                const grid = $('#workspace');
+                for (const effect of grid.getAnimations()) {
+                    if (effect.transitionProperty === "grid-template-columns")
                         effect.currentTime = effect.effect.getComputedTiming().endTime / 2;
                 }
                 if (field !== document.activeElement ||
-                    rail.getBoundingClientRect().right > $('main').getBoundingClientRect().left + 1)
+                    Math.abs(rail.getBoundingClientRect().right - $('main').getBoundingClientRect().left) > 1)
                     return false;
             }
             return true;
@@ -2849,6 +2850,103 @@ def test_low_power_motion_reserves_space_across_reversals(preference_window):
         """!rail.classList.contains('expanded') && !rail.getAnimations().length &&
             !$('#workspace').getAnimations().length &&
             Math.abs(rail.getBoundingClientRect().right - $('main').getBoundingClientRect().left) < 1""",
+    )
+
+
+def test_compact_pin_survives_hover_focus_navigation_and_restart(preference_window):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    w = preference_window
+    resize_viewport(w, 1280, 720)
+    perform(
+        w,
+        "setPref('motion','reduced'); revealRail(true); $('[data-do=pinCompact]').focus()",
+    )
+    QTest.keyClick(w.focusProxy(), Qt.Key.Key_Return)
+    for _ in range(60):
+        if w.bridge.prefs.read()["sidebar"] == "compact":
+            break
+        pause(25)
+    ready(w)
+    assert w.bridge.prefs.read()["sidebar"] == "compact"
+    perform(
+        w,
+        """for(const pointerType of ['mouse','touch','pen'])
+            rail.dispatchEvent(new PointerEvent('pointerenter', {pointerType}));
+            rail.querySelector('[data-do=nav][data-arg="1"]').focus()""",
+    )
+    assert evaluate(
+        w,
+        """!rail.classList.contains('expanded') &&
+        $('[data-do=pinCompact]').getAttribute('aria-pressed') === 'true' &&
+        !railHint.hidden && railHint.textContent === document.activeElement.title &&
+        [...rail.querySelectorAll('button')].every(b => b.title && b.getAttribute('aria-label'))""",
+    )
+    perform(w, "document.activeElement.click()")
+    assert evaluate(
+        w, "page === 1 && railHint.hidden && !rail.classList.contains('expanded')"
+    )
+    resize_viewport(w, 980, 720)
+    perform(
+        w,
+        "$('[data-do=sectionMenu]').click(); $('.sheetNav [data-arg=\"10\"]').click()",
+    )
+    resize_viewport(w, 1280, 720)
+    assert evaluate(
+        w,
+        """$('[data-pref=sidebar]').value === 'compact' &&
+        $('[data-do=toggleRail]').getAttribute('aria-expanded') === 'false'""",
+    )
+    perform(w, "setPref('language','en')")
+    assert evaluate(w, "$('[data-do=pinCompact]').title === 'Return to auto-expand'")
+    fresh = app.Window()
+    try:
+        fresh.show()
+        ready(fresh)
+        resize_viewport(fresh, 1280, 720)
+        perform(fresh, "revealRail(true)")
+        assert evaluate(
+            fresh,
+            """displayPref('sidebar') === 'compact' &&
+            !rail.classList.contains('expanded')""",
+        )
+        perform(fresh, "$('[data-do=toggleRail]').click()")
+        perform(fresh, "rail.dispatchEvent(new PointerEvent('pointerleave'))")
+        assert fresh.bridge.prefs.read()["sidebar"] == "pinned"
+        assert evaluate(
+            fresh,
+            """rail.classList.contains('expanded') &&
+            $('[data-do=pin]').getAttribute('aria-pressed') === 'true'""",
+        )
+        perform(fresh, "$('[data-do=pin]').click()")
+        assert fresh.bridge.prefs.read()["sidebar"] == "auto"
+    finally:
+        fresh.close()
+
+
+def test_sidebar_pin_rolls_back_and_follows_latest_intent(
+    preference_window, monkeypatch
+):
+    w = preference_window
+    resize_viewport(w, 1280, 720)
+    perform(w, "navigate(10); setPref('sidebar','pinned')")
+    with monkeypatch.context() as patch:
+        patch.setattr(w.bridge.prefs, "write", lambda *_: False)
+        perform(w, "$('[data-do=pinCompact]').click()")
+        assert evaluate(
+            w,
+            """railPinned && rail.classList.contains('expanded') &&
+            $('[data-pref=sidebar]').value === 'pinned' &&
+            $('[data-do=pinCompact]').getAttribute('aria-pressed') === 'false'""",
+        )
+    perform(w, """for(let i=0; i<3; i++) $('[data-do=pinCompact]').click()""")
+    assert w.bridge.prefs.read()["sidebar"] == "compact"
+    assert evaluate(
+        w,
+        """!railPinned && !rail.classList.contains('expanded') &&
+        $('[data-pref=sidebar]').value === 'compact' &&
+        $('[data-do=pinCompact]').getAttribute('aria-pressed') === 'true'""",
     )
 
 
@@ -3216,3 +3314,53 @@ def test_month_one_assignment_stays_out_of_missing_data(preference_window):
         $('.inactiveAssignments').innerText.includes('<b>Not HTML</b>') &&
         !$('.inactiveAssignments button') && !$('.inactiveAssignments .item')""",
     )
+
+
+def test_project_drawer_keeps_backdrop_still(preference_window):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    w = preference_window
+    resize_viewport(w, 1366, 768)
+    x, y = json.loads(
+        evaluate(
+            w,
+            """(() => {
+                const b = $('.commands [data-do=project]').getBoundingClientRect();
+                window.addEventListener("click", e => queueMicrotask(() => {
+                    const shade = getComputedStyle(modal, "::backdrop");
+                    const slide = modal.getAnimations().find(a => a.id === "surface");
+                    const quiet = reducedMotion.matches || document.documentElement.hasAttribute("data-lean");
+                    window.firstFrame = e.isTrusted && modal.matches(":modal.drawer")
+                        && shade.animationName === "none" && shade.opacity === "1"
+                        && getComputedStyle(modal).opacity === "1"
+                        && (quiet ? !slide : !!slide && slide.effect.getKeyframes().every(k =>
+                            !!k.transform && !("opacity" in k)));
+                }), {once: true});
+                return JSON.stringify([Math.round(b.x + b.width/2), Math.round(b.y + b.height/2)]);
+            })()""",
+        )
+    )
+    QTest.mouseClick(
+        w.focusProxy() or w,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        QPoint(x, y),
+    )
+    deadline = time.monotonic() + 3
+    while not evaluate(w, "modal.open && !modal.getAnimations().length"):
+        assert time.monotonic() < deadline
+        pause(35)
+    assert evaluate(w, "window.firstFrame")
+    assert evaluate(
+        w,
+        """modal.matches(":modal.drawer") && getComputedStyle(modal).transform === "none"
+            && getComputedStyle(modal, "::backdrop").opacity === "1"
+            && modal.contains(document.activeElement)""",
+    )
+    QTest.keyClick(w.focusProxy() or w, Qt.Key.Key_Escape)
+    deadline = time.monotonic() + 3
+    while evaluate(w, "modal.open"):
+        assert time.monotonic() < deadline
+        pause(35)
+    assert evaluate(w, "document.activeElement.matches('.commands [data-do=project]')")

@@ -37,6 +37,7 @@ function setPref(key, value) {
   if (!Object.hasOwn(prefs, key)) return;
   if (value === displayPref(key)) return;
   pendingPrefs.set(key, value);
+  if (key === "sidebar") applySidebar();
   flushPrefs();
 }
 function flushPrefs() {
@@ -65,12 +66,9 @@ function flushPrefs() {
       privacyFallback = reply.privacyFallback;
       if (before.theme !== prefs.theme) updatePalette();
       if (before.motion !== prefs.motion) updateMotionPreference();
-      if (before.sidebar !== prefs.sidebar) {
-        if (prefs.sidebar !== "auto") railHovered = false;
-        pinRail(prefs.sidebar === "pinned");
-      }
       if (before.language !== prefs.language) languageRefresh = true;
     }
+    if (key === "sidebar" && reply.error) applySidebar();
     syncPreferenceControls();
     flushPrefs();
   });
@@ -106,7 +104,7 @@ function preferencesView() {
         [["ru", "Русский"], ["en", "English"]]) +
       preferenceRow("sidebar", L("Sidebar", "Боковое меню"), L("Auto opens on hover or keyboard focus.", "Авто: при наведении или фокусе с клавиатуры."),
         [["auto", L("Auto-expand", "Автоматически")],
-          ["compact", L("Compact", "Компактное")], ["pinned", L("Pinned", "Закреплённое")]]) +
+          ["compact", L("Icons only", "Только значки")], ["pinned", L("Always open", "Всегда открыто")]]) +
       preferenceRow("motion", L("Animations", "Анимации"),
         "",
         [["system", system], ["reduced", L("Reduce motion", "Уменьшить движение")]])) +

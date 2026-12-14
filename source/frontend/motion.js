@@ -176,8 +176,12 @@ const motion = (() => {
     if (page !== previousPage) {
       // Continue from the visible marker if another chapter was picked mid-flight.
       const current = rail.querySelector("[aria-current]");
-      if (!current?.offsetHeight) return;
-      return { marker: current.getBoundingClientRect().top + marker(current, "::after") };
+      const next = rail.querySelector('[data-do="nav"][data-arg="' + page + '"]');
+      if (!next || !current?.offsetHeight) return;
+      // The rail survives the page change. Measure both ends here, before
+      // replacing the sheet, so we never flush its layout to move the marker.
+      const shift = current.getBoundingClientRect().top - next.getBoundingClientRect().top;
+      return { shift: shift + marker(current, "::after") };
     }
     const active = $("main .segment .active");
     return {
@@ -187,13 +191,18 @@ const motion = (() => {
     };
   }
 
-  function chapter(before, marker) {
+  // Starting an animation on ::after makes WebEngine resolve its style.
+  // Do it while only the rail has changed, before mounting a dense sheet.
+  function beginChapter(layout) {
+    if (previousPage === page) return 1;
+    stop();
+    if (reducedMotion.matches || document.hidden) return 1;
+    const shift = layout?.shift;
     const items = [...rail.querySelectorAll("[data-do=nav]")];
-    const previous = items.find((b) => Number(b.dataset.arg) === before);
+    const previous = items.find((b) => Number(b.dataset.arg) === previousPage);
     const current = items.find((b) => Number(b.dataset.arg) === page);
     const direction = items.indexOf(current) < items.indexOf(previous) ? -1 : 1;
-    if (previous && current?.offsetHeight) {
-      const shift = (marker ?? previous.getBoundingClientRect().top) - current.getBoundingClientRect().top;
+    if (previous && current && shift !== undefined) {
       // The leading edge leaves first; the trailing edge catches up at the icon.
       play(current, "chapter", [
         { transform: `translateY(${shift}px)`, easing: "ease-in" },
@@ -207,19 +216,18 @@ const motion = (() => {
         { opacity: .72 }, {},
       ], 220, 135, undefined, "ease-in-out");
     }
-    arrive($("main .identity"), "chapter-title", -12, direction * 13, 30, 375);
     return direction;
   }
 
-  function render(layout) {
+  function render(layout, direction) {
     const before = previousPage;
     previousPage = page;
-    stop(before === page);
+    if (before === page) stop(true);
     if (reducedMotion.matches || document.hidden) return;
     const entering = before !== page;
     if (!entering && (!layout || layout.theme !== document.documentElement.dataset.theme ||
         layout.language !== document.documentElement.lang)) return;
-    const direction = entering ? chapter(before, layout?.marker) : 1;
+    if (entering) arrive($("main .identity"), "chapter-title", -12, direction * 13, 30, 375);
     if (!entering && layout.tab) {
       const current = $("main .segment .active");
       if (layout.active !== current?.dataset.arg) followTab(layout.tab, current, "filter-tab");
@@ -327,6 +335,7 @@ const motion = (() => {
     }, chart);
   }
 
+  const narrowAudit = matchMedia("(max-width: 929px)");
   function register(entering) {
     const items = document.querySelectorAll("main .item, .register .ledgerRow");
     if (page === 3) {
@@ -340,8 +349,9 @@ const motion = (() => {
       });
     } else if (page === 5) {
       arrive($(".taskProgress"), "progress", -17, 0, 40);
-    } else if (entering && $(".inspector")?.clientWidth) {
-      evidence($(".inspector"));
+    } else if (entering && !narrowAudit.matches) {
+      const inspector = $(".inspector");
+      if (inspector) evidence(inspector);
     }
     // A translated subset can cross a stationary row or the risk filter.
     // Reveal in place on entry; do not replay retained rows on each filter.
@@ -379,10 +389,15 @@ const motion = (() => {
         : 10;
       if (root.hasAttribute("data-lean")) {
         play(form.querySelector(".close"), "surface", [{opacity: .6}, {}], 165);
-      } else play(modal, "surface", [
-        { transform: `translate(${side ? 34 : 0}px,${dy}px)`, opacity: .8 },
-        { transform: "translate(0,0)", opacity: 1 },
-      ], side ? 285 : 230, 0, undefined, "cubic-bezier(.2,.72,.24,1)");
+      } else {
+        const frames = {
+          transform: [`translate(${side ? 34 : 0}px,${dy}px)`, "translate(0,0)"],
+        };
+        // Keep the full-height project sheet opaque above its static dimmer.
+        if (!modal.matches(".projectEditor")) frames.opacity = [.8, 1];
+        play(modal, "surface", frames, side ? 285 : 230, 0, undefined,
+          "cubic-bezier(.2,.72,.24,1)");
+      }
       if (detail) return;
       play(form.querySelector("h2"), "surface-title", [{ opacity: .72 }, {}], 185, 35);
       each(".files button, .sheetNav .navGroup, :scope > label, :scope > .fields",
@@ -590,6 +605,6 @@ const motion = (() => {
     });
   }
 
-  return { measure, marker, zoom, render, command, sheet, theme, formTab, evidence, plot,
+  return { measure, marker, zoom, beginChapter, render, command, sheet, theme, formTab, evidence, plot,
     comparison, bridge, play, stop, queue };
 })();

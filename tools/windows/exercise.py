@@ -1,0 +1,524 @@
+"""Control only the test Setup and app on a fresh disposable Windows VM.
+
+Use the actual Inno wizard, not a silent install or synthetic setup dialog.
+No keyboard/mouse injection or screen capture. A non-interactive window
+station can expose native windows but does not prove a visible desktop.
+"""
+
+import ctypes as c
+import os
+import runpy
+import shutil
+import subprocess
+import sys
+import time
+from ctypes import wintypes as w
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TEST = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof304"
+TEMP = TEST / "downloads"
+VERSION = "3.0.4"
+SETUP = TEST / "out" / f"Project-Auditor-{VERSION}-Windows-x64-Online-Setup.exe"
+WHEEL = TEST / f"project_auditor-{VERSION}-py3-none-any.whl"
+STATUS = TEST / "steps.txt"
+KEY = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\ProjectAuditor.Desktop.{VERSION}_is1"
+
+
+def check(ok):
+    if not ok:
+        raise RuntimeError("Failed Windows acceptance check")
+
+
+def step(label):
+    # The parent relays only fixed progress labels, never text from the UI.
+    with STATUS.open("a", encoding="ascii") as f:
+        print(label, file=f)
+
+
+def wait_for(predicate, seconds=30):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.15)
+    raise TimeoutError
+
+
+def until_exit(child):
+    child.wait(timeout=45)
+    check(child.returncode == 0)
+
+
+def run(*command, timeout=90):
+    result = subprocess.run(
+        command,
+        cwd=TEST,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        timeout=timeout,
+        check=True,
+    )
+    return result.stdout
+
+
+def registry_present():
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY) as key:
+            check(winreg.QueryValueEx(key, "DisplayVersion")[0] == VERSION)
+            return True
+    except FileNotFoundError:
+        return False
+
+
+class Windows:
+    """Small subset of Win32 for the actual installer buttons and Qt window."""
+
+    def __init__(self):
+        self.ui = ui = c.WinDLL("user32")
+        self.os = kernel = c.WinDLL("kernel32")
+        self.callback = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+        ui.GetProcessWindowStation.restype = w.HANDLE
+        ui.GetUserObjectInformationW.argtypes = [
+            w.HANDLE,
+            c.c_int,
+            w.LPVOID,
+            w.DWORD,
+            c.POINTER(w.DWORD),
+        ]
+        ui.EnumWindows.argtypes = [self.callback, w.LPARAM]
+        ui.EnumChildWindows.argtypes = [w.HWND, self.callback, w.LPARAM]
+        for name in ("IsWindowVisible", "IsWindowEnabled", "IsZoomed"):
+            getattr(ui, name).argtypes = [w.HWND]
+        ui.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
+        ui.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
+        ui.GetDlgItem.argtypes = [w.HWND, c.c_int]
+        ui.GetDlgItem.restype = w.HWND
+        ui.SendMessageTimeoutW.argtypes = [
+            w.HWND,
+            w.UINT,
+            w.WPARAM,
+            w.LPARAM,
+            w.UINT,
+            w.UINT,
+            c.POINTER(c.c_size_t),
+        ]
+        ui.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+        kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+        kernel.OpenProcess.restype = w.HANDLE
+        kernel.QueryFullProcessImageNameW.argtypes = [
+            w.HANDLE,
+            w.DWORD,
+            w.LPWSTR,
+            c.POINTER(w.DWORD),
+        ]
+        kernel.CloseHandle.argtypes = [w.HANDLE]
+        name = c.create_unicode_buffer(256)
+        size = w.DWORD()
+        check(
+            ui.GetUserObjectInformationW(
+                ui.GetProcessWindowStation(), 2, name, c.sizeof(name), c.byref(size)
+            )
+        )
+        step(
+            "station-interactive"
+            if name.value.lower() == "winsta0"
+            else "station-noninteractive"
+        )
+
+    def windows(self, owner=None):
+        items = []
+
+        @self.callback
+        def append(hwnd, arg):
+            items.append(hwnd)
+            return True
+
+        if owner is None:
+            self.ui.EnumWindows(append, 0)
+        else:
+            self.ui.EnumChildWindows(owner, append, 0)
+        return [hw for hw in items if self.ui.IsWindowVisible(hw)]
+
+    def pid(self, hw):
+        pid = w.DWORD()
+        self.ui.GetWindowThreadProcessId(hw, c.byref(pid))
+        return pid.value
+
+    def image(self, hw):
+        # PROCESS_QUERY_LIMITED_INFORMATION for the exact wizard/app window.
+        handle = self.os.OpenProcess(0x1000, False, self.pid(hw))
+        check(handle)
+        try:
+            path = c.create_unicode_buffer(32768)
+            size = w.DWORD(len(path))
+            check(self.os.QueryFullProcessImageNameW(handle, 0, path, c.byref(size)))
+            return Path(path.value).resolve()
+        finally:
+            self.os.CloseHandle(handle)
+
+    def kind(self, hw):
+        name = c.create_unicode_buffer(128)
+        self.ui.GetClassNameW(hw, name, len(name))
+        return name.value
+
+    def send(self, hw, message, wp=0, lp=0):
+        result = c.c_size_t()
+        check(
+            self.ui.SendMessageTimeoutW(hw, message, wp, lp, 2, 3000, c.byref(result))
+        )
+        return result.value
+
+    def text(self, hw):
+        # WM_GETTEXT, marshalled by Windows across process boundaries.
+        text = c.create_unicode_buffer(4096)
+        self.send(hw, 0x000D, len(text), c.addressof(text))
+        return text.value.replace("&", "").strip()
+
+    def post(self, hw, msg=0x00F5):
+        # BM_CLICK is posted, not sent: the button can open a modal window.
+        check(self.ui.IsWindowVisible(hw) and self.ui.IsWindowEnabled(hw))
+        check(self.ui.PostMessageW(hw, msg, 0, 0))
+
+    def app_window(self, executable):
+        for hw in self.windows():
+            if self.kind(hw).startswith("Qt") and self.text(hw) == "Project Auditor":
+                check(self.image(hw) == executable.resolve())
+                return hw
+        return None
+
+
+class Wizard:
+    def __init__(self, desktop):
+        self.desktop = desktop
+        self.proc = subprocess.Popen(
+            [SETUP, "/LANG=english", "/NORESTART", "/SP-"],
+            cwd=TEST,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+        def find():
+            check(self.proc.poll() is None)
+            for hw in desktop.windows():
+                if desktop.kind(hw) != "TWizardForm":
+                    continue
+                if "Project Auditor" in desktop.text(hw):
+                    exe = desktop.image(hw)
+                    # Inno normally starts its wizard from an extracted .tmp file.
+                    check(
+                        exe == SETUP
+                        or exe.is_relative_to(TEMP)
+                        and exe.suffix.lower() == ".tmp"
+                    )
+                    return hw
+            return None
+
+        self.form = wait_for(find)
+        self.pid = desktop.pid(self.form)
+
+    def button(self, label, timeout=30):
+        d = self.desktop
+
+        def find():
+            check(self.proc.poll() is None)
+            if d.ui.IsWindowEnabled(self.form):
+                for hw in d.windows(self.form):
+                    if (
+                        d.kind(hw) in {"TNewButton", "TButton", "Button"}
+                        and d.text(hw) == label
+                        and d.ui.IsWindowEnabled(hw)
+                    ):
+                        return hw
+            if label == "Finish" and self.modal():
+                raise RuntimeError("Installer showed an error dialog")
+            return None
+
+        return wait_for(find, timeout)
+
+    def modal(self):
+        d = self.desktop
+        return next(
+            (
+                hw
+                for hw in d.windows()
+                if d.pid(hw) == self.pid
+                and d.kind(hw) == "#32770"
+                and d.ui.IsWindowEnabled(hw)
+            ),
+            None,
+        )
+
+    def dialog(self, expected, choice):
+        d = self.desktop
+        modal = wait_for(self.modal)
+
+        def matches():
+            text = " ".join(
+                d.text(hw) for hw in d.windows(modal) if d.kind(hw) == "Static"
+            )
+            return all(value in text for value in expected)
+
+        wait_for(matches, 5)
+        if choice in (6, 7):
+            # DM_GETDEFID returns the ID of the dialog's default button.
+            wait_for(lambda: d.send(modal, 0x0400) == (0x534B << 16 | 7), 5)
+        target = d.ui.GetDlgItem(modal, choice)
+        check(target and d.pid(target) == self.pid)
+        d.post(target)
+        wait_for(lambda: not d.ui.IsWindowVisible(modal))
+
+    def finish_page(self):
+        d = self.desktop
+        labels = []
+        choices = []
+        for hw in d.windows(self.form):
+            if d.kind(hw) == "TNewStaticText":
+                labels.append(d.text(hw))
+            if d.kind(hw) == "TNewCheckListBox" and d.ui.IsWindowEnabled(hw):
+                choices.append(hw)
+        text = " ".join(labels)
+        check("Open Project Auditor" in text and "Start menu" in text)
+        # Inno's RunList is a VCL checklist backed by a Windows listbox.
+        (choice,) = choices
+        check(d.send(choice, 0x018B) == 1)  # LB_GETCOUNT
+        size = d.send(choice, 0x018A)  # LB_GETTEXTLEN
+        check(0 < size < 256)
+        item = c.create_unicode_buffer(size + 1)
+        d.send(choice, 0x0189, 0, c.addressof(item))
+        check(item.value.replace("&", "") == "Open Project Auditor")
+
+    def consent(self, accept):
+        self.desktop.post(self.button("Install"))
+        self.dialog(
+            [
+                "Download and install the Project Auditor runtime?",
+                "www.python.org",
+                "files.pythonhosted.org",
+                "SHA-256",
+                "IP address",
+            ],
+            6 if accept else 7,
+        )
+
+    def conflict(self):
+        self.desktop.post(self.button("Install"))
+        self.dialog(
+            [
+                "This installation needs a new application folder and Start menu shortcut."
+            ],
+            1,
+        )
+        self.desktop.post(self.button("Cancel"))
+        modal = wait_for(lambda: self.modal() or self.proc.poll() is not None)
+        if modal is not True:
+            d = self.desktop
+            check(d.ui.GetDlgItem(modal, 7) and d.pid(modal) == self.pid)
+            d.post(d.ui.GetDlgItem(modal, 6))
+        check(self.proc.wait(timeout=30) in (0, 2))
+
+
+def shortcut_check(program):
+    # Confirm the target and AppUserModelID before letting the shell follow it.
+    os.environ["PA_CHECK_TARGET"] = str(program)
+    run(
+        Path(os.environ["SystemRoot"])
+        / "System32/WindowsPowerShell/v1.0/powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        r"""
+        $ErrorActionPreference = 'Stop'
+        $dir = [Environment]::GetFolderPath('Programs')
+        $name = 'Project Auditor.lnk'
+        $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dir $name))
+        if ($shortcut.TargetPath -ne $env:PA_CHECK_TARGET -or $shortcut.Arguments) { exit 2 }
+        $item = (New-Object -ComObject Shell.Application).NameSpace($dir).ParseName($name)
+        if ($item.ExtendedProperty('System.AppUserModel.ID') -ne 'ProjectAuditor.Desktop') { exit 3 }
+        """,
+    )
+    del os.environ["PA_CHECK_TARGET"]
+
+
+def install(desktop, folder, shortcut):
+    check(not folder.exists() and not shortcut.exists() and not registry_present())
+    TEMP.mkdir()
+    os.environ["TEMP"] = os.environ["TMP"] = str(TEMP)
+
+    def empty():
+        check(not folder.exists() and not shortcut.exists() and not registry_present())
+        check(not any(p.suffix.lower() in {".whl", ".zip"} for p in TEMP.rglob("*")))
+
+    wizard = Wizard(desktop)
+    step("ready")
+    empty()
+    wizard.consent(False)
+    wizard.button("Install")
+    empty()
+    step("declined")
+    wizard.consent(True)
+    step("consented")
+    finish = wizard.button("Finish", 480)
+    wizard.finish_page()
+    check(registry_present() and shortcut.is_file())
+    step("installed")
+    # Before Finish, the private Inno staging area still contains the original
+    # downloads. Check the actual installed bytes against them, not a rebuild.
+    (cache,) = list(TEMP.rglob("python-3.14.11-embed-amd64.zip"))
+    run(
+        sys.executable,
+        "-I",
+        "-B",
+        HERE / "verify_runtime.py",
+        "--output",
+        folder,
+        "--cache",
+        cache.parent,
+        "--wheel",
+        WHEEL,
+        timeout=150,
+    )
+    check(
+        (folder / "LICENSE").read_bytes() == (HERE.parents[1] / "LICENSE").read_bytes()
+    )
+    check((cache.parent / WHEEL.name).read_bytes() == WHEEL.read_bytes())
+    step("22-archives")
+    desktop.post(finish)
+    until_exit(wizard.proc)
+    empty_downloads = not any(
+        p.suffix.lower() in {".whl", ".zip"} for p in TEMP.rglob("*")
+    )
+    check(empty_downloads)
+
+
+def exercise():
+    check(not c.windll.shell32.IsUserAnAdmin())
+    check(not any(shutil.which(x) for x in ("python", "python3", "py")))
+    step("basic-user")
+    desktop = Windows()
+    folder = (
+        Path(os.environ["LOCALAPPDATA"]) / "Programs/Project Auditor Desktop" / VERSION
+    )
+    shortcut = (
+        Path(os.environ["APPDATA"])
+        / "Microsoft/Windows/Start Menu/Programs/Project Auditor.lnk"
+    )
+    install(desktop, folder, shortcut)
+    program = folder / "Project Auditor.exe"
+    pythonw = folder / "runtime/pythonw.exe"
+    shortcut_check(program)
+    time.sleep(1)
+    check(not desktop.app_window(pythonw))
+    step("start-link")
+    os.startfile(str(shortcut))
+    window = wait_for(lambda: desktop.app_window(pythonw), 60)
+    wait_for(lambda: desktop.ui.IsZoomed(window))
+    time.sleep(2)
+    check(desktop.app_window(pythonw) == window)
+    check(desktop.send(window, 0x007F, 0) and desktop.send(window, 0x007F, 1))
+    step("maximized-icons")
+    desktop.post(window, 0x0010)  # WM_CLOSE, normal desktop shutdown.
+    wait_for(lambda: not desktop.ui.IsWindowVisible(window))
+    run(program, "--smoke-test")
+    step("sample")
+    # Test document import using pythonw and its real worker, not console Python.
+    fixture = TEMP / "sample.audit"
+    run(
+        pythonw,
+        "-I",
+        "-B",
+        "-c",
+        r"""
+from io import BytesIO
+from pathlib import Path
+import ctypes, sys, secrets
+from docx import Document
+from project_auditor import desktop
+from project_auditor.import_worker import read_complex
+from project_auditor.vault import seal, unseal
+from project_auditor.workspace import Workspace
+assert desktop.identify_process()
+ptr = ctypes.c_wchar_p()
+assert ctypes.windll.shell32.GetCurrentProcessExplicitAppUserModelID(ctypes.byref(ptr)) == 0
+assert ptr.value == 'ProjectAuditor.Desktop'
+ctypes.windll.ole32.CoTaskMemFree(ptr)
+qt = desktop.QApplication([sys.argv[0]])
+desktop.configure_desktop(qt)
+assert {16,20,24,32,40,48,64,96,128,256} <= {size.width() for size in qt.windowIcon().availableSizes()}
+doc, stream = Document(), BytesIO()
+doc.add_paragraph('Synthetic test document')
+doc.save(stream)
+assert b'Synthetic test' in read_complex('.docx', stream.getvalue())
+key = secrets.token_urlsafe(24)
+data = seal(Workspace.pilot(), key)
+assert unseal(data, key).demo
+with Path(sys.argv[1]).open('xb') as f:
+    f.write(data)
+""",
+        fixture,
+    )
+    saved = fixture.read_bytes()
+    check(saved.startswith(b"PAUD\x03"))
+    step("parser-and-vault")
+    run(
+        pythonw,
+        "-I",
+        "-B",
+        HERE / "exercise_project.py",
+        TEST / "project.json",
+        timeout=90,
+    )
+    step("project-window")
+    # Keep one unrelated, unregistered project inside the installation tree.
+    extra = folder / "User sample.audit"
+    with extra.open("xb") as f:
+        f.write(saved)
+    before = program.read_bytes()
+    Wizard(desktop).conflict()
+    check(program.read_bytes() == before and shortcut.is_file() and registry_present())
+    check(extra.read_bytes() == saved and fixture.read_bytes() == saved)
+    step("no-overwrite")
+    run(
+        folder / "unins000.exe",
+        "/VERYSILENT",
+        "/SUPPRESSMSGBOXES",
+        "/NORESTART",
+        timeout=150,
+    )
+    wait_for(
+        lambda: (
+            not registry_present() and not shortcut.exists() and not program.exists()
+        )
+    )
+    check(not pythonw.exists() and not (folder / "runtime/python.exe").exists())
+    check(extra.read_bytes() == saved and fixture.read_bytes() == saved)
+    step("uninstalled")
+
+
+if __name__ == "__main__":
+    try:
+        check(sys.platform == "win32" and sys.flags.isolated and len(sys.argv) == 1)
+        check(
+            (TEST / "disposable").read_text(encoding="ascii") == "windows-2025"
+            and SETUP.is_file()
+        )
+        # No Actions credentials, proxies, Python locations or unrelated runner data.
+        clean = runpy.run_path(str(HERE / "check_online.py"))["clean_env"]()
+        os.environ.clear()
+        os.environ.update(clean)
+        exercise()
+    except Exception as exc:  # noqa: BLE001 - never record actual dialog text or user paths
+        trace = exc.__traceback__
+        while (
+            trace.tb_next is not None
+            and trace.tb_next.tb_frame.f_code.co_filename == __file__
+        ):
+            if trace.tb_next.tb_frame.f_code.co_name == "check":
+                break
+            trace = trace.tb_next
+        step(f"failed-{type(exc).__name__}-{trace.tb_lineno}")
+        raise SystemExit(1) from None
