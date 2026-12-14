@@ -2,8 +2,8 @@
 
 Review budgets and compare forecasts with actual sales and costs in an offline desktop app. Trace a discrepancy to its inputs and assign a follow-up task.
 
-**Download 3.0.3 (Python required):** [Windows x64](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.3/Project-Auditor-3.0.3-Windows-x64-Setup.exe) · [macOS 14+ (Apple silicon)](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.3/Project-Auditor-3.0.3-macOS-arm64.dmg) · [Debian 13 amd64](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.3/project-auditor_3.0.3-1_amd64.deb) · [Python wheel](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.3/project_auditor-3.0.3-py3-none-any.whl)<br>
-[Setup](#run-locally) · [Source](source/) · [User guide](GUIDE.md) · [Case study](docs/case_study.md)
+**[Download for Windows x64 · 3.0.4](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.4/Project-Auditor-3.0.4-Windows-x64-Setup.exe)** · [Release notes](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.4) · [SHA-256](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.4/SHA256SUMS)<br>
+[Windows setup](#run-locally) · [macOS and Linux: run from source](#run-the-latest-source-instead) · [Source](source/) · [User guide](GUIDE.md) · [Case study](docs/case_study.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/revenue-dark.png">
@@ -32,7 +32,7 @@ The two entries add up to \$14,600, or \$200 above the model. **Revenue subtotal
 <details>
 <summary>Try it in the sample project</summary>
 
-1. Open the sample project. Select **EN** in the top bar for English.
+1. Open the sample project.
 2. In **Financial Audit**, select **Revenue · Month 1**. Here, *Actual* means the submitted figure and *Expected* means the calculated amount.
 3. Choose **Edit related task** and assign it to Finance. The same finding ID appears in **Action Tracker**.
 
@@ -82,50 +82,19 @@ The interface and reports support English and Russian. Settings cover light and 
 
 ## Run locally
 
-The [3.0.3 release](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.3) includes checksums for all four downloads. Project reviews run offline. The standard setup downloads dependencies once.
+### Windows x64 · 3.0.4
 
-### Windows and macOS
+This unsigned test build requires Windows 10 version 1809 or later, or Windows 11, and 3 GB of free space.
 
-These test installers require **64-bit CPython 3.12–3.14**: x64 for Windows or arm64 for macOS 14+ on Apple silicon.
-
-- **Windows:** Run Setup once. Then open **Project Auditor 3.0.3** from Start, not Setup again. If prompted, select `python.exe`. For Python 3.12, PowerShell can show its path: `py -3.12 -c "import sys; print(sys.executable)"`.
-- **macOS:** Copy `Project Auditor.app` to `~/Applications` before opening it. Select the arm64 Python interpreter when prompted.
-
-Confirm the one-time download of dependencies from PyPI. Keep the selected Python installation in place.
-
-The Windows installer has no trusted publisher signature. Apple has not notarized the Mac app. See the [release notes](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.3) for installation steps.
-
-### Debian 13 (amd64)
-
-The [unsigned test installer](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.3/project-auditor_3.0.3-1_amd64.deb) needs a graphical desktop with X11 or XWayland, Python 3.12–3.14 and 2 GB of free space. In the download folder, run:
-
-```sh
-sudo apt install ./project-auditor_3.0.3-1_amd64.deb
-```
-
-Run setup **as your regular user, without sudo**. It downloads about 280 MB from PyPI. For later launches, use just the second command.
-
-```sh
-project-auditor --setup
-project-auditor
-```
-
-### Python wheel
-
-The [Python package](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.3/project_auditor-3.0.3-py3-none-any.whl) requires **64-bit Python 3.12 or later** on a desktop supported by PySide6. It is not a standalone installer. On Linux, Qt WebEngine needs the [Qt system libraries](https://doc.qt.io/qt-6/linux-requirements.html).
-
-From the download folder, with a Python virtual environment active, run:
-
-```sh
-python -m pip install ./project_auditor-3.0.3-py3-none-any.whl
-python -m project_auditor
-```
-
-For later launches in that environment, run `python -m project_auditor`.
+1. Run `Project-Auditor-3.0.4-Windows-x64-Setup.exe` once as a standard user. No administrator access is required.
+2. Approve the one-time download of about 271 MiB from `www.python.org` and `files.pythonhosted.org`. Setup verifies each file against its SHA-256 checksum. You do not need to install or select Python.
+3. Choose **Open Project Auditor** or launch **Project Auditor** from the Start menu. Project reviews run offline.
 
 ### Run the latest source instead
 
-[Download the source ZIP](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing this README and the `source` directory. Use the same Python requirements as the wheel. The examples below use Python 3.12.
+Use this option on **macOS or Linux**, or if you prefer running from source on Windows. You need 64-bit Python 3.12 or later and a desktop supported by PySide6. On Linux, Qt WebEngine also needs the [Qt system libraries](https://doc.qt.io/qt-6/linux-requirements.html).
+
+[Download the source ZIP](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing this README and the `source` directory. The examples below use Python 3.12.
 
 **macOS or Linux**
 
