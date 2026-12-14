@@ -1,12 +1,9 @@
 # Project Auditor
 
-**Project Auditor is an offline desktop app for reviewing project budgets and tracking performance against the plan.**
+Review budgets and compare forecasts with actual sales and costs in an offline desktop app. Trace a discrepancy to its inputs and assign a follow-up task.
 
-The project grew out of a budget review question. When sales fall short, how much of the gap comes from the forecast itself?
-
-In the synthetic example below, sales appear to miss the target by **\$1,430**. A calculation error accounts for **\$600**. The remaining **\$830** comes from lower volume and pricing.
-
-[**Download 3.0.2 (Python wheel)**](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project_auditor-3.0.2-py3-none-any.whl) · [Run locally](#run-locally) · [User guide](GUIDE.md) · [Case study](docs/case_study.md) · [Source code](source/) · [Data handling](#data-handling)
+**Download:** [Debian 13 amd64](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project-auditor_3.0.2-1_amd64.deb) · [Python wheel](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project_auditor-3.0.2-py3-none-any.whl)<br>
+[Setup](#run-locally) · [Source](source/) · [User guide](GUIDE.md) · [Case study](docs/case_study.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/revenue-dark.png">
@@ -14,76 +11,99 @@ In the synthetic example below, sales appear to miss the target by **\$1,430**. 
   <img src="docs/screenshots/revenue.png" alt="Financial Audit compares the submitted revenue of $15,000 with the calculated $14,400.">
 </picture>
 
-## A subscription forecast
+## The \$1,430 sales gap
 
-The built-in **Team Workspace** example uses synthetic data. Its first-month revenue target is **\$15,000**. The plan lists 100 team seats and 60 personal subscriptions at \$90 each. That works out to **\$14,400**.
+**Team Workspace** is a fictional subscription business. First-month sales were \$13,570 against a target of \$15,000. A forecast error explains **\$600** of the gap. Lower volume and pricing explain the other **\$830**.
 
-For the English interface, select **EN** in the top bar. Open **Financial Audit** and select **Revenue · Month 1**. In this view, *Actual* means the amount submitted in the plan. *Expected* is the figure calculated from the inputs.
+### Check the forecast
 
-| Month one (USD) | Submitted | Quantity × price | Difference |
-|:---|---:|---:|---:|
-| Team seats | 9,500 | 100 × 90 = 9,000 | +500 |
-| Personal subscriptions | 5,100 | 60 × 90 = 5,400 | −300 |
-| **Stated total** | **15,000** | **160 × 90 = 14,400** | **+600** |
+The plan lists 100 team seats and 60 personal subscriptions at \$90 each. That puts first-month revenue at **\$14,400**.
 
-The submitted lines add up to **\$14,600**, which is \$200 above the calculation and **\$400 below the stated total**. Checking the lines one at a time would miss that second gap.
+| USD | Plan − model | Gap |
+|:---|---:|---:|
+| Team | 9,500 − 9,000 | +500 |
+| Personal | 5,100 − 5,400 | −300 |
+| **Total** | **15,000 − 14,400** | **+600** |
 
-**Recommendation:** use \$14,400 as the working forecast. Ask Finance to confirm the price and subscription counts, then document any additional revenue or correct the total.
+The two entries add up to \$14,600. That’s \$200 above the calculation and \$400 below the stated total.
+
+**Decision:** use \$14,400 as the working forecast. Ask Finance to confirm the price and subscription counts, then document any additional revenue or correct the total.
 
 <details>
-<summary>See the linked task in Action Tracker</summary>
+<summary>Try it in the sample project</summary>
 
-Select **Edit related task** to assign the finding to Finance. The same finding ID appears in the audit and the task list.
+1. Open the sample project. Select **EN** in the top bar for English.
+2. In **Financial Audit**, select **Revenue · Month 1**. Here, *Actual* means the submitted figure and *Expected* means the calculated amount.
+3. Choose **Edit related task** and assign it to Finance. The same finding ID appears in **Action Tracker**.
 
 ![Action Tracker shows the first-month revenue check assigned to Finance and marked In Progress.](docs/screenshots/action-tracker.png)
 
 </details>
 
-### What happened in month one
+### Compare recorded sales
 
-In **Plan vs actual**, select month **01**. The sample records 96 team seats at \$90 and 58 personal plans at \$85. Recorded sales total **\$13,570**, or **\$830 below the recalculated plan**.
+In **Plan vs actual**, select month **01**. Sales were 96 team seats at \$90 and 58 personal plans at \$85. Compare those sales against the corrected \$14,400 forecast.
 
-| Revenue driver | Calculation | Effect |
+| Driver | Calculation | Effect |
 |:---|:---|---:|
-| Six fewer subscriptions | 6 × \$90 | −\$540 |
-| Lower price on 58 personal plans | 58 × \$5 | −\$290 |
+| Fewer sales | 6 × \$90 | −\$540 |
+| Lower price | 58 × \$5 | −\$290 |
+| **Sales gap** | | **−\$830** |
 
-Using the original \$15,000 as the baseline would make the sales shortfall look like \$1,430. The first \$600 of that gap was already in the budget before a single sale.
+Expenses reached \$17,200 against the planned \$16,880. The additional \$320 in costs and the \$830 sales gap increased the operating loss from \$2,480 to **\$3,630**. Review the cost overrun separately from the price and volume changes.
 
-Costs came in at \$17,200 against a plan of \$16,880. Together, the \$830 sales shortfall and \$320 in extra costs increased the operating loss from \$2,480 to **\$3,630**. Review the cost overrun separately from the price and volume changes.
-
-[Plan inputs](source/src/project_auditor/sample/project.json) · [Recorded figures](source/src/project_auditor/sample/actuals.json)
+[All nine findings and recommendations](docs/case_study.md) · [Plan inputs](source/src/project_auditor/sample/project.json) · [Recorded figures](source/src/project_auditor/sample/actuals.json)
 
 ## Review workflow
 
-| Task | What to check |
-|:---|:---|
-| Prepare a plan | Start with a blank plan or a template for subscriptions or manufacturing. Enter figures or import one record from JSON, CSV or XLSX. Choose a forecast period of 1 to 60 months and set alert thresholds. |
-| Check the budget | Reconcile first-month revenue, expenses and gross margin. Compare costs with the ledger and the approved budget. Check possible duplicate invoices against the originals. |
-| Test assumptions | Compare three editable scenarios without changing the base plan. Adjust prices, volume or costs to see how profit, cash and break-even change. |
-| Review documents | Compare labeled amounts in a text PDF, DOCX or TXT brief with the plan. Matching is rule-based. Check the original document and run OCR on scans before import. |
-| Assess risks | Score probability and impact on five-point scales. Assign an owner and compare initial risk with the risk remaining after mitigation. |
-| Revisit a decision | Set priorities, owners and due dates. Save a checkpoint before revising the plan, then compare findings and task status. Checkpoints are not a formal approval log. |
+### Build and test a plan
 
-### Financial model
+- Start with a blank plan, a subscription or manufacturing template, or one record from JSON, CSV or XLSX. Choose a forecast period of 1 to 60 months and set alert thresholds.
+- Reconcile first-month revenue, expenses and gross margin. Compare costs with the ledger and the approved budget. Check suspected duplicate invoices against the originals.
+- Compare three scenarios without changing the base plan. Adjust prices, volume or costs to see how profit, cash and break-even change.
 
 The model estimates cash runway, payback, net present value and internal rate of return. It assumes immediate collections and payments, excluding taxes and financing costs. For subscriptions, enter acquisition spend, new accounts and churn to estimate acquisition cost and customer lifetime value.
 
 A manual exchange rate changes the reporting currency without altering the inputs or audit results.
 
-### Reports
+### Review evidence and track decisions
 
-Use the one-page PDF for a decision meeting, HTML or Excel for a detailed review, and CSV for findings. Tasks can be imported into Jira by CSV. There is no live Jira connection.
+- Compare labeled amounts in a PDF, DOCX or TXT brief with the plan. Matching is rule-based. Run OCR on scans first and confirm matches in the original document.
+- Score probability and impact on five-point scales. Assign a risk owner and compare initial risk with the risk remaining after mitigation.
+- Set task priorities, owners and due dates. Record a checkpoint before revising the plan, then compare findings and task status. Checkpoints do not replace a formal approval log.
 
-The interface and reports support English and Russian. Settings include light and dark themes, sidebar behavior, reduced motion and privacy at startup.
+### Share the results
+
+Use the one-page PDF for a decision meeting, HTML or Excel for a detailed review, and CSV for findings. Import tasks into Jira by CSV. There is no live Jira connection.
+
+The interface and reports support English and Russian. Settings cover light and dark themes, sidebar behavior, reduced motion and privacy at startup.
+
+[User guide: imports, formulas and backups](GUIDE.md) · [Data handling](#data-handling)
 
 ## Run locally
 
-Use **64-bit Python 3.12 or later** on a desktop supported by PySide6. The first install needs internet access to fetch dependencies. On Linux, Qt WebEngine needs a graphical desktop and the [Qt system libraries](https://doc.qt.io/qt-6/linux-requirements.html).
+The [3.0.2 release](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.2) includes checksums for both downloads. Project reviews run offline. The standard setup downloads dependencies once.
 
-### Install version 3.0.2
+### Debian 13 (amd64)
 
-[Download the Python wheel](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project_auditor-3.0.2-py3-none-any.whl) from the [3.0.2 release](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.2). The wheel is a Python package, not a standalone desktop installer. From the download folder, with a Python virtual environment active, run:
+The [unsigned test installer](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project-auditor_3.0.2-1_amd64.deb) needs a graphical desktop with X11 or XWayland, Python 3.12–3.14 and 2 GB of free space. In the download folder, run:
+
+```sh
+sudo apt install ./project-auditor_3.0.2-1_amd64.deb
+```
+
+Run setup **as your regular user, without sudo**. It downloads about 280 MB from PyPI. For later launches, use just the second command.
+
+```sh
+project-auditor --setup
+project-auditor
+```
+
+### Python wheel
+
+The [Python package](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.2/project_auditor-3.0.2-py3-none-any.whl) requires **64-bit Python 3.12 or later** on a desktop supported by PySide6. It is not a standalone installer. On Linux, Qt WebEngine needs the [Qt system libraries](https://doc.qt.io/qt-6/linux-requirements.html).
+
+From the download folder, with a Python virtual environment active, run:
 
 ```sh
 python -m pip install ./project_auditor-3.0.2-py3-none-any.whl
@@ -94,7 +114,7 @@ For later launches in that environment, run `python -m project_auditor`.
 
 ### Run the latest source instead
 
-[Download the source ZIP](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing this README and the `source` directory. The examples below use Python 3.12.
+[Download the source ZIP](https://github.com/gottablastem/project-auditor-case/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing this README and the `source` directory. Use the same Python requirements as the wheel. The examples below use Python 3.12.
 
 **macOS or Linux**
 
@@ -133,25 +153,10 @@ Set `PROJECT_AUDITOR_RESTRICTED=1` before launch to enforce restricted mode for 
 
 [Sample inputs](source/src/project_auditor/sample/) · [Calculation rules](source/src/project_auditor/financial_audit.py) · [Monthly comparisons](source/src/project_auditor/performance.py) · [Tests](source/tests/)
 
-## Contributing
-
-See the [contribution guide](CONTRIBUTING.md) for reporting issues with synthetic data and preparing changes.
-
-### Running the tests
-
-From `source`, activate the environment created in [the source setup](#run-the-latest-source-instead) with `source .venv/bin/activate` (macOS or Linux) or `.\.venv\Scripts\Activate.ps1` (PowerShell). Then run:
-
-```sh
-python -m pip install -e ".[dev]"
-ruff check .
-ruff format --check .
-python -m pytest -q --cov=project_auditor
-```
-
-The [GitHub Actions workflow](.github/workflows/ci.yml) runs these checks on Linux and Windows. The tests include launching the desktop app from outside the repository and loading the sample project.
-
 ## Licenses
 
 Project Auditor is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
 
 The interface uses Onest under the [SIL Open Font License 1.1](source/frontend/fonts/OFL). Copyright 2021 [The Onest Project Authors](https://github.com/simpals/onest).
+
+[Report a bug or propose a change](CONTRIBUTING.md)
