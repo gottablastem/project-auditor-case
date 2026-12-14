@@ -1,0 +1,68 @@
+name: Check setup packages
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: Retain verified setup packages publicly for one day
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-setup
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    if: >-
+      github.repository == 'gottablastem/project-auditor-case' &&
+      github.event.repository.visibility == 'public' &&
+      !github.event.repository.fork && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            file: Project-Auditor-3.0.2-Windows-x64-Setup.exe
+          - os: macos-15
+            file: Project-Auditor-3.0.2-macOS-arm64.dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.11"
+      - name: Check builder, install in a fresh environment and exercise the launcher
+        shell: bash
+        env:
+          QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS/$RUNNER_ARCH" in
+            Windows/X64|macOS/ARM64) ;;
+            *) echo "Unexpected architecture"; exit 1 ;;
+          esac
+          # Verify the committed bytes even when checkout converts line endings.
+          mkdir candidate
+          git -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD LICENSE source tools | tar -xf - -C candidate
+          cd candidate
+          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/check_installer.py').read_bytes()).hexdigest() != '11b1d02ff922ed8d39e8be0072e8e806058adf453b6d305f0b5ac4b1eb8264a3')"
+          python -I tools/check_installer.py
+      - name: Retain only the checked package and its checksum
+        if: success() && inputs.keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: setup-${{ matrix.os }}
+          path: |
+            candidate/checked/${{ matrix.file }}
+            candidate/checked/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
