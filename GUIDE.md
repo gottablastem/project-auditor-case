@@ -49,7 +49,7 @@ Changing the plan keeps reported months intact. The sample has results through m
 
 Open **Document Review** and inspect the [sample brief](source/src/project_auditor/sample/brief.txt). Line 8 states funding of 200,000. The plan uses 180,000. Ask for the funding agreement before changing either figure.
 
-For another document, choose **Select PDF, DOCX or TXT**. Use searchable text and run OCR locally on scans first. PDFs are limited to 100 pages. Line numbers refer to extracted text, so check matches against the original. Replacing or clearing the document removes assignments for its findings. Save a copy with document text and tasks first if you need to keep them.
+For another document, choose **Select PDF, DOCX or TXT**. Use searchable text and run OCR locally on scans first. Document Review accepts up to 500,000 characters of extracted text per file. PDFs are also limited to 100 pages. Line numbers refer to extracted text, so check matches against the original. Replacing or clearing the document removes assignments for its findings. Save a copy with document text and tasks first if you need to keep them.
 
 In **Review history**, choose **Record review** before changing assumptions. A checkpoint lets you compare findings later. It cannot restore earlier inputs. Changes to a finding can reset its task assignment. For a resolved first-month check, look for its last saved assignment under **Action Tracker → Inactive assignments**. It is read-only and excluded from reports.
 
@@ -62,6 +62,8 @@ In **Review history**, choose **Record review** before changing assumptions. A c
 
 ## 5. Share a report
 
-Reports and data exports are unencrypted. HTML and Excel reports hide risk owners and task assignees by default. Jira CSV leaves the assignee blank unless you opt in. Review free text and figures before sharing.
+Reports and data exports are unencrypted. HTML and Excel reports hide risk owners and task assignees by default. If you include them, the app still masks common email formats, including addresses with Cyrillic domains. Review the report for any addresses it missed.
+
+Jira CSV leaves the assignee blank unless you opt in. If you include assignees, the CSV keeps their identifiers, including email addresses.
 
 To block unencrypted exports, choose **Settings → Privacy → Restrict this session**. The restriction lasts until you quit. To apply it on each launch, turn on **Restricted mode at startup** in the same section. Restricted mode excludes document text and related tasks from new copies. It does not erase existing files or your operating system’s recent-file history.

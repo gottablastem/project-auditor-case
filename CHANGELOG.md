@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [3.0.6](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.6) · Windows x64 · 2026-12-16
 
 - The sidebar reverses more smoothly when you move the pointer in and out. Switching scenarios keeps the chart lines in place.
 - HTML and Excel reports now mask common international email addresses, including those with Cyrillic domains, even when you include assignees.

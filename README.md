@@ -2,8 +2,8 @@
 
 Review budgets and compare forecasts with actual sales and costs in an offline desktop app. Trace a discrepancy to its inputs and assign a follow-up task.
 
-**[Download for Windows x64 · 3.0.5 online setup](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.5/Project-Auditor-3.0.5-Windows-x64-Setup.exe)** · [Release notes](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.5) · [SHA-256](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.5/SHA256SUMS)<br>
-[Windows setup](#run-locally) · [macOS and Linux: run from source](#run-the-latest-source-instead) · [Source](source/) · [User guide](GUIDE.md) · [Case study](docs/case_study.md)
+**[Download for Windows x64 · 3.0.6 online setup](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.6/Project-Auditor-3.0.6-Windows-x64-Setup.exe)** · [Release notes](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.6) · [SHA-256](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.6/SHA256SUMS)<br>
+[Windows setup](#run-locally) · [macOS and Linux: run from source](#run-the-latest-source-instead) · [User guide](GUIDE.md) · [Data handling](#data-handling) · [Source](source/)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/revenue-dark.png">
@@ -13,48 +13,33 @@ Review budgets and compare forecasts with actual sales and costs in an offline d
 
 ## The \$1,430 sales gap
 
-**Team Workspace** is a fictional subscription business. First-month sales were \$13,570 against a target of \$15,000. A forecast error explains **\$600** of the gap. Lower volume and pricing explain the other **\$830**.
+In **Team Workspace**, the built-in example, first-month sales came to \$13,570 against a target of \$15,000. The plan lists 100 team seats and 60 personal subscriptions at \$90 each. That puts the forecast at **\$14,400**.
 
-### Check the forecast
+| Source of the shortfall | Calculation (USD) | Amount |
+|:---|:---|---:|
+| Overstated target | 15,000 − 14,400 | 600 |
+| Six fewer subscriptions | (160 − 154) × 90 | 540 |
+| Discount on 58 personal plans | 58 × (90 − 85) | 290 |
+| **Total** | **15,000 − 13,570** | **1,430** |
 
-The plan lists 100 team seats and 60 personal subscriptions at \$90 each. That puts first-month revenue at **\$14,400**.
-
-| USD | Plan − model | Gap |
-|:---|---:|---:|
-| Team | 9,500 − 9,000 | +500 |
-| Personal | 5,100 − 5,400 | −300 |
-| **Total** | **15,000 − 14,400** | **+600** |
-
-The two entries add up to \$14,600, or \$200 above the model. **Revenue subtotal** flags the remaining \$400 between the entries and the stated total. Both differences are part of the same \$600 gap.
-
-**Decision:** use \$14,400 as the working forecast. Ask Finance to confirm the price and subscription counts, then document any additional revenue or correct the total.
+Finance needs to reconcile the \$600 difference in the plan. The sales team can focus on the remaining **\$830** in lost volume and discounts.
 
 <details>
-<summary>Try it in the sample project</summary>
+<summary>Reproduce the check in the sample project</summary>
 
-1. Open the sample project.
-2. In **Financial Audit**, select **Revenue · Month 1**. Here, *Actual* means the submitted figure and *Expected* means the calculated amount.
-3. Choose **Edit related task** and assign it to Finance. The same finding ID appears in **Action Tracker**.
+1. In **Financial Audit**, select **Revenue · Month 1**. Here, *Actual* is the submitted figure and *Expected* is the calculated amount.
+2. Choose **Edit related task**. Enter **Finance** as the assignee, set the status to **In Progress** and select **Apply**.
+3. Open **Action Tracker** and look for `FIN-revenue`. For the volume and price breakdown, select month **01** in **Plan vs actual**.
 
 ![Action Tracker shows the first-month revenue check assigned to Finance and marked In Progress.](docs/screenshots/action-tracker.png)
 
 </details>
 
-### Compare recorded sales
-
-In **Plan vs actual**, select month **01**. Sales were 96 team seats at \$90 and 58 personal plans at \$85. Compare those sales against the corrected \$14,400 forecast.
-
-| Driver | Calculation | Effect |
-|:---|:---|---:|
-| Fewer sales | 6 × \$90 | −\$540 |
-| Lower price | 58 × \$5 | −\$290 |
-| **Sales gap** | | **−\$830** |
-
-Expenses reached \$17,200 against the planned \$16,880. The additional \$320 in costs and the \$830 sales gap increased the operating loss from \$2,480 to **\$3,630**. Review the cost overrun separately from the price and volume changes.
-
 [All ten findings and recommendations](docs/case_study.md) · [Plan inputs](source/src/project_auditor/sample/project.json) · [Recorded figures](source/src/project_auditor/sample/actuals.json)
 
 ## Review workflow
+
+The interface and reports support English and Russian. In **Settings**, choose a theme, change how the sidebar opens, reduce motion or start in restricted mode.
 
 ### Build and test a plan
 
@@ -62,7 +47,9 @@ Expenses reached \$17,200 against the planned \$16,880. The additional \$320 in 
 - Reconcile first-month revenue, expenses and gross margin. Compare first-month expenses with the ledger and total projected spending with the approved budget. Check suspected duplicate invoices against the originals.
 - Compare three scenarios without changing the base plan. Adjust prices, volume or costs to see how profit, cash and break-even change.
 
-The model estimates cash runway, payback, net present value and internal rate of return. It assumes immediate collections and payments, excluding taxes and financing costs. For subscriptions, enter acquisition spend, new accounts and churn to estimate acquisition cost and customer lifetime value. Only count first-month revenue as monthly recurring revenue (MRR) if each unit is a monthly subscription. In that case, annual recurring revenue (ARR) is 12 × MRR.
+The model estimates cash runway, payback, net present value and internal rate of return. It assumes immediate collections and payments, excluding taxes and financing costs.
+
+For subscriptions, enter acquisition spend, new accounts and churn to estimate acquisition cost and customer lifetime value. Only count first-month revenue as monthly recurring revenue (MRR) if each unit is a monthly subscription. In that case, annual recurring revenue (ARR) is 12 × MRR.
 
 A manual exchange rate changes the reporting currency without altering the inputs or audit results.
 
@@ -76,21 +63,17 @@ A manual exchange rate changes the reporting currency without altering the input
 
 Use the one-page PDF for a decision meeting, HTML or Excel for a detailed review, and CSV for findings. Import tasks into Jira by CSV. There is no live Jira connection.
 
-The interface and reports support English and Russian. In **Settings**, choose a theme, change how the sidebar opens, reduce motion or start in restricted mode.
-
-[User guide: imports, formulas and backups](GUIDE.md) · [Data handling](#data-handling)
-
 ## Run locally
 
-### Windows x64 · 3.0.5
+### Windows x64 · 3.0.6
 
 **Setup needs an internet connection.** Project Auditor works offline after installation. You do not need to install or select Python.
 
 Use Windows 10 version 1809 or later, or Windows 11. Allow at least 3 GB of free space. The installer is unsigned.
 
-**Upgrading from 3.0.4?** [Back up your project](GUIDE.md#4-save-back-up-and-restore) outside the installation folder and close the app. Uninstall the previous version in **Windows Settings → Apps** first. Setup will not overwrite an existing Start menu shortcut.
+**Upgrading from 3.0.5 or earlier?** [Back up your project](GUIDE.md#4-save-back-up-and-restore) outside the installation folder and close the app. Uninstall the previous version in **Windows Settings → Apps** first. Setup will not overwrite an existing Start menu shortcut.
 
-1. Check the installer’s SHA-256 against [SHA256SUMS](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.5/SHA256SUMS). Run `Project-Auditor-3.0.5-Windows-x64-Setup.exe` under your usual account. No administrator access is required.
+1. Check the installer’s SHA-256 against [SHA256SUMS](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.6/SHA256SUMS). Run `Project-Auditor-3.0.6-Windows-x64-Setup.exe` under your usual account. No administrator access is required.
 2. Approve the one-time download of about 271 MiB from `www.python.org` and `files.pythonhosted.org`. Setup verifies each file against its SHA-256 checksum.
 3. Select **Open Project Auditor** when Setup finishes. For later launches, use **Start → Project Auditor**.
 
