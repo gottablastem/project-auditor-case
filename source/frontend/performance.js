@@ -355,13 +355,10 @@ function editCohort(channel) {
 }
 
 function sensitivityPanel(model) {
-  const step = number(state.project.stress_step);
   const rate = state.project.discount_rate;
   const header =
     '<div class="sectionbar"><h2>' +
-    t("Sensitivity") +
-    " · " +
-    t(chosen) +
+    scenarioLabel(t("Sensitivity")) +
     "</h2>" +
     btn("project", L("Assumptions", "Допущения"), "limits") +
     "</div>";
@@ -374,6 +371,11 @@ function sensitivityPanel(model) {
     " — " +
     (rate == null ? "N/A" : number(rate) + "%") +
     ".</p>";
+  return header + note + '<div id="caseImpact">' + sensitivityBars(model) + "</div>";
+}
+
+function sensitivityBars(model) {
+  const step = number(state.project.stress_step);
   const bars = model.stress
     .filter((r) => Number(r["Change %"]) !== 0)
     .map((r) => ({
@@ -393,8 +395,6 @@ function sensitivityPanel(model) {
       ) + "</p>"
     : "";
   return (
-    header +
-    note +
     warning +
     '<div class="tornado">' +
     bars

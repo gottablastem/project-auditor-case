@@ -131,3 +131,55 @@ def test_native_rows_keep_sparse_fields_numbers_and_safe_text():
     assert sheet["D3"].value == "[redacted]"
     assert sheet.freeze_panes == "B2" and sheet.auto_filter.ref == "A1:D3"
     assert book["Empty"]["A2"].value == "No entries"
+
+
+@pytest.mark.parametrize("ru", [False, True])
+def test_shared_reports_mask_international_mailboxes(ru):
+    address = "команда+отчёты@пример.рф"
+    owner = "Обзор <review@xn--e1afmkfd.xn--p1ai>"
+    sample = Workspace.pilot()
+    risk = sample.risks[0]
+    sample = sample.change(
+        "risk",
+        {
+            "previous": risk.ID,
+            "risk": dict(
+                risk.model_dump(),
+                Owner=owner,
+                Mitigation='Test: "Test User"@例子。测试, a\u0301@example.invalid.',
+            ),
+        },
+    ).change(
+        "task",
+        {
+            "id": "FIN-revenue",
+            "assignment": {"Priority": "High", "Status": "To Do", "Assignee": address},
+        },
+    )
+    original = sample.model_dump()
+    for share in (False, True):
+        html = sample.download("html", ru, include_assignees=share).decode()
+        book = load_workbook(
+            BytesIO(sample.download("xlsx", ru, include_assignees=share))
+        )
+        cells = {
+            v
+            for sheet in book
+            for row in sheet.values
+            for v in row
+            if isinstance(v, str)
+        }
+        assert "Test: [redacted], [redacted]." in html
+        assert "Test: [redacted], [redacted]." in cells
+        assert ("Обзор &lt;[redacted]&gt;" in html) == share
+        assert ("Обзор <[redacted]>" in cells) == share
+        for marker in ("команда", "пример", "xn--", "review@", "例子", "Test User"):
+            assert marker not in html and all(marker not in v for v in cells)
+        jira = sample.download("jira", ru, include_assignees=share).decode("utf-8-sig")
+        row = next(
+            r
+            for r in csv.DictReader(StringIO(jira))
+            if r["Related Finding"] == "FIN-revenue"
+        )
+        assert row["Assignee"] == (address if share else "")
+    assert sample.model_dump() == original

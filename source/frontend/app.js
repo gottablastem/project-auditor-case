@@ -145,7 +145,7 @@ const paths = {
   grid: "M3 4h18v16H3zM3 9h18M9 9v11M3 14h18",
   time: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v7l4 2",
   settings: "M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-7 0v6",
-  panel: "M3 4h18v16H3zM10 4v16",
+  panel: "M3 4h18v16H3z",
 
   search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
   shield: "M12 2 3 6v5q1 7 9 11 8-4 9-11V6zM8 12l3 3 5-6",
@@ -162,7 +162,9 @@ function glyph(key) {
   return (
     '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="' +
     paths[key] +
-    '"/></svg>'
+    '"/>' +
+    (key === "panel" ? '<path class="divider" d="M9 4v16"/>' : "") +
+    '</svg>'
   );
 }
 function tool(cmd, icon, label, only = false) {
@@ -239,7 +241,7 @@ function syncRailControls() {
   toggle.setAttribute("aria-expanded", rail.classList.contains("expanded"));
   toggle.setAttribute("aria-pressed", compact);
   // Keep the toggle's accessible name stable. The tooltip names the next action.
-  toggle.title = compact ? L("Expand menu", "Развернуть меню") : toggle.getAttribute("aria-label");
+  toggle.title = compact ? L("Auto-expand on hover", "Раскрывать при наведении") : toggle.getAttribute("aria-label");
   updateRailHint();
 }
 
@@ -355,8 +357,12 @@ function render(refreshHeader = false) {
   document.body.classList.remove("viewing");
   observer?.disconnect();
   observer = null;
-  document.documentElement.lang = ru ? "ru" : "en";
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  // Redundant attribute writes can invalidate the outgoing sheet before
+  // measuring the moving chapter marker.
+  const root = document.documentElement;
+  const language = ru ? "ru" : "en", theme = dark ? "dark" : "light";
+  if (root.lang !== language) root.lang = language;
+  if (root.dataset.theme !== theme) root.dataset.theme = theme;
   if (refreshHeader || headerLocale !== ru || headerTheme !== dark) renderHeader();
   renderRail();
   const direction = motion.beginChapter(layout);

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The sidebar reverses more smoothly when you move the pointer in and out. Switching scenarios keeps the chart lines in place.
+- HTML and Excel reports now mask common international email addresses, including those with Cyrillic domains, even when you include assignees.
+- PDF and DOCX imports check text length as they read. The import process now has CPU and memory limits on Windows. On macOS, it has a CPU limit and stops if a memory check shows it is over budget.
+
 ## [3.0.5](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.5) · Windows x64
 
 - The installed Windows app now runs its main window in `ProjectAuditor.exe`. Document imports still use a separate process.

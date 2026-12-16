@@ -43,8 +43,7 @@ def test_worker_errors_do_not_carry_command_or_output(
             raise subprocess.TimeoutExpired(["sample-reader"], 1, output=b"Sample")
         raise OSError("Sample path")
 
-    target = import_worker if with_cancel else subprocess
-    monkeypatch.setattr(target, "_cancellable" if with_cancel else "run", unavailable)
+    monkeypatch.setattr(subprocess, "Popen", unavailable)
     with pytest.raises(import_worker.ImportRejected) as caught:
         import_worker.read_complex(
             ".docx", b"sample", stop=Event() if with_cancel else None

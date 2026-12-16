@@ -849,19 +849,25 @@ def test_responsive_navigation(window):
     assert settled_edge() == compact
     assert evaluate(w, "displayPref('sidebar') === 'compact'")
     perform(w, "$('[data-do=toggleRail]').click()")
-    perform(w, "$('.sections [data-arg=\"2\"]').click();" + leave)
+    perform(w, enter)
+    perform(w, "$('.sections [data-arg=\"2\"]').click()")
     assert evaluate(
         w,
         """page === 2 && rail.classList.contains('expanded')
         && $('[data-do=toggleRail]').getAttribute('aria-pressed') === 'false'
-        && displayPref('sidebar') === 'pinned'
+        && displayPref('sidebar') === 'auto' && !railPinned
         && $('.sections [aria-current]').dataset.arg === '2'""",
     )
     assert settled_edge() == expanded
     assert evaluate(w, "$('.intro').getBoundingClientRect().left") > before
-    perform(w, "$('[data-do=toggleRail]').click()")
+    perform(w, leave)
     assert settled_edge() == compact
-    perform(w, "setPref('sidebar','auto')")
+    perform(w, enter)
+    assert settled_edge() == expanded
+    perform(
+        w, "rail.dispatchEvent(new PointerEvent('pointercancel',{pointerType:'mouse'}))"
+    )
+    assert settled_edge() == compact
     assert evaluate(w, "$('.intro').getBoundingClientRect().left") == before
     for width in (320, 375, 390, 430, 768, 1024, 1149, 1150, 1151, 1152, 1440):
         resize_viewport(w, width, 800)
@@ -1433,6 +1439,99 @@ def test_financial_grid_and_repeated_filters_stay_in_place(preference_window):
     )
 
 
+def test_chapter_switch_resets_nonzero_scroll_without_redundant_scroll(
+    preference_window,
+):
+    w = preference_window
+    resize_viewport(w, 1360, 660)
+    assert evaluate(
+        w,
+        """(() => {
+            navigate(7);
+            const scroll = window.scrollTo;
+            const clicks = [];
+            window.scrollTo = (...args) => { clicks.push(args); scroll(...args); };
+            try {
+                $('#rail [data-arg="0"]').click();
+                if (scrollY || clicks.length || document.activeElement !== $('main h1')) return false;
+                scroll(0, document.documentElement.scrollHeight);
+                if (scrollY <= 0) return false;
+                $('#rail [data-arg="2"]').click();
+                return page === 2 && scrollY === 0 && clicks.length === 1 &&
+                    document.activeElement === $('main h1');
+            } finally {
+                window.scrollTo = scroll;
+            }
+        })()""",
+    )
+
+
+def test_reselecting_a_chapter_does_not_replace_the_visible_workspace(
+    preference_window,
+):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    w = preference_window
+    resize_viewport(w, 1366, 768)
+    perform(w, "setPref('sidebar','compact'); navigate(2)")
+    x, y = json.loads(
+        evaluate(
+            w,
+            """(() => {
+            $('main [data-do=case][data-arg=Optimistic]').click();
+            const r = $('#rail [data-arg="2"]').getBoundingClientRect();
+            const summary = $('.scenarioSheet + .table');
+            summary.querySelector('.sort').click();
+            window.keptChapter = [$('main h1'), $('#chart svg'), summary.querySelector('[aria-sort]')];
+            window.scrollTo(0, 100);
+            return JSON.stringify([Math.round(r.x+r.width/2), Math.round(r.y+r.height/2)]);
+        })()""",
+        )
+    )
+    QTest.mouseClick(
+        w.focusProxy() or w,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        QPoint(x, y),
+    )
+    pause(100)
+    assert evaluate(
+        w,
+        """chosen === 'Optimistic' && window.scrollY === 0 &&
+            keptChapter[0] === $('main h1') && document.activeElement === keptChapter[0] &&
+            keptChapter[1] === $('#chart svg') &&
+            keptChapter[2] === $('.scenarioSheet + .table [aria-sort]')""",
+    )
+    assert evaluate(
+        w,
+        """(() => {
+            Object.defineProperty(reducedMotion, "matches", {value:false, configurable:true});
+            try {
+                navigate(9);
+                navigate(2);
+                const title = document.getAnimations().find(a => a.id === "chapter-title");
+                if (!title) return false;
+                title.pause();
+                title.currentTime = 85;
+                const start = $('.identity').getBoundingClientRect();
+                $('#rail [data-arg="2"]').click();
+                const end = $('.identity').getBoundingClientRect();
+                return title.playState === "paused" && title.currentTime === 85 &&
+                    start.x === end.x && start.y === end.y;
+            } finally {
+                delete reducedMotion.matches;
+                reducedMotion.dispatchEvent(new Event("change"));
+            }
+        })()""",
+    )
+    # A same-chapter entry with a real scope change still needs to render.
+    perform(w, """navigate(1, 'Confirmed'); $('#rail [data-arg="1"]').click()""")
+    assert evaluate(
+        w, "page === 1 && filter === 'All' && document.activeElement === $('main h1')"
+    )
+
+
 def test_scenario_changes_keep_the_shared_plot_and_table(preference_window):
     w = preference_window
     resize_viewport(w, 1366, 768)
@@ -1462,6 +1561,48 @@ def test_scenario_changes_keep_the_shared_plot_and_table(preference_window):
                     !$("main [data-do=scenario]").textContent.includes(t(chosen))) return false;
             }
             return true;
+        })()""",
+    )
+
+
+def test_scenario_titles_stay_put_and_closed_months_wait_for_the_last_choice(
+    preference_window,
+):
+    w = preference_window
+    perform(w, "navigate(2)")
+    for language in ("ru", "en"):
+        if evaluate(w, "document.documentElement.lang") != language:
+            perform(w, "$('[data-do=language]').click()")
+        for width in (1366, 690, 390):
+            resize_viewport(w, width, 820)
+            assert evaluate(
+                w,
+                """(() => {
+                    const tabs = document.querySelectorAll("main [data-do=case]");
+                    const line = $("#chart .trend");
+                    const row = $("main details tbody tr");
+                    const anchors = ["[data-do=scenario]", "#chart", ".tornado", ".scenarioSheet + .table"];
+                    const positions = () => anchors.map(s => $(s).getBoundingClientRect().top).join();
+                    const start = positions();
+                    return [0, 1, 2, 0, 1].every(i => {
+                        tabs[i].click();
+                        return start === positions() && line.isConnected && row.isConnected &&
+                            $(".legend .currentCase").textContent === t(chosen) &&
+                            $(".scenarioSheet + .table th.currentCase").cellIndex === i + 1 &&
+                            $("#chart .currentCase.trend") === document.querySelectorAll(".trend")[i] &&
+                            [...document.querySelectorAll("[data-case-label]:not([aria-hidden])")]
+                                .every(label => label.dataset.caseLabel === chosen);
+                    });
+                })()""",
+            ), (language, width)
+    assert evaluate(
+        w,
+        """(() => {
+            $("main details summary").click();
+            const rows = $("main details tbody").rows;
+            return chosen === "Optimistic" && state.models[chosen].months.every((month, r) =>
+                Object.entries(month).every(([k, v], c) =>
+                    rows[r].cells[c].textContent === String(tableCell(k, v))));
         })()""",
     )
 
@@ -1606,7 +1747,9 @@ def test_motion_across_workspace(window):
                 if (!has("matrix") || !$('.grid [aria-pressed=true]')) return false;
                 navigate(2);
                 document.querySelectorAll('main [data-do=case]')[1].click();
-                if (!has("scenario") || !has("trace")) return false;
+                if (!has("scenario") || !has("scenario-key") || has("trace") ||
+                    document.getAnimations().some(a => a.effect.target.matches("td, .trend")))
+                    return false;
                 navigate(5);
                 $('main [data-arg=Open]').click();
                 if (!has("status") || document.activeElement !== $("main .segment .active"))
@@ -2910,7 +3053,10 @@ def test_low_power_motion_reserves_space_across_reversals(preference_window):
             const field = $('[name=period]');
             field.focus();
             for (let i=0; i<10; i++) {
-                revealRail(i % 2 === 0);
+                const open = i % 2 === 0;
+                rail.dispatchEvent(new PointerEvent(open ? 'pointerenter' : 'pointerleave',
+                    {pointerType:'mouse'}));
+                if (rail.classList.contains('expanded') !== open) return false;
                 const grid = $('#workspace');
                 for (const effect of grid.getAnimations()) {
                     if (effect.transitionProperty === "grid-template-columns")
@@ -2930,6 +3076,76 @@ def test_low_power_motion_reserves_space_across_reversals(preference_window):
             !$('#workspace').getAnimations().length &&
             Math.abs(rail.getBoundingClientRect().right - $('main').getBoundingClientRect().left) < 1""",
     )
+
+
+def test_adaptive_rail_samples_frames_without_reading_animation_state(
+    preference_window,
+):
+    w = preference_window
+    resize_viewport(w, 1366, 768)
+    perform(
+        w, "prefs.motion='system';updateMotionPreference();navigate(10);motion.stop()"
+    )
+    perform(
+        w,
+        """document.documentElement.removeAttribute('data-lean');
+        window.restoreRailProbe = (() => {
+            const descriptor = Object.getOwnPropertyDescriptor(Animation.prototype, 'playState');
+            const request = window.requestAnimationFrame;
+            const cancel = window.cancelAnimationFrame;
+            window.railStateReads = 0;
+            window.railFrameRequests = 0;
+            window.railFramesPending = new Set();
+            Object.defineProperty(Animation.prototype, 'playState', {
+                ...descriptor,
+                get() {
+                    if (this instanceof CSSTransition &&
+                        this.transitionProperty === 'grid-template-columns')
+                        railStateReads++;
+                    return descriptor.get.call(this);
+                },
+            });
+            window.requestAnimationFrame = (callback) => {
+                let frame = request.call(window, (now) => {
+                    railFramesPending.delete(frame);
+                    callback(now);
+                });
+                railFramesPending.add(frame);
+                railFrameRequests++;
+                return frame;
+            };
+            window.cancelAnimationFrame = (frame) => {
+                railFramesPending.delete(frame);
+                cancel.call(window, frame);
+            };
+            return () => {
+                Object.defineProperty(Animation.prototype, 'playState', descriptor);
+                window.requestAnimationFrame = request;
+                window.cancelAnimationFrame = cancel;
+            };
+        })();""",
+    )
+    try:
+        # Measure a true animated opening, interrupt the close, then switch to
+        # reduced motion before the replacement can finish.
+        perform(w, "revealRail(true)")
+        deadline = time.monotonic() + 3
+        while not evaluate(w, "railFrameRequests > 0"):
+            assert time.monotonic() < deadline
+            pause(20)
+        perform(w, "revealRail(false)")
+        pause(35)
+        perform(w, "revealRail(true)")
+        perform(w, "prefs.motion='reduced';updateMotionPreference();revealRail(false)")
+        pause(230)
+        assert evaluate(
+            w,
+            """railStateReads === 0 && railFramesPending.size === 0 &&
+            !rail.classList.contains('expanded') &&
+            Math.abs(rail.getBoundingClientRect().right - $('main').getBoundingClientRect().left) < 1""",
+        )
+    finally:
+        evaluate(w, "restoreRailProbe(); true")
 
 
 def test_compact_pin_survives_hover_focus_navigation_and_restart(preference_window):
@@ -2963,7 +3179,7 @@ def test_compact_pin_survives_hover_focus_navigation_and_restart(preference_wind
     assert evaluate(
         w,
         """document.activeElement === $('[data-do=toggleRail]') &&
-        document.activeElement.title === 'Развернуть меню' &&
+        document.activeElement.title === 'Раскрывать при наведении' &&
         document.activeElement.getAttribute('aria-label') === 'Только значки'""",
     )
     perform(
@@ -2995,7 +3211,7 @@ def test_compact_pin_survives_hover_focus_navigation_and_restart(preference_wind
         $('[data-do=toggleRail]').getAttribute('aria-expanded') === 'false'""",
     )
     perform(w, "setPref('language','en')")
-    assert evaluate(w, "$('[data-do=toggleRail]').title === 'Expand menu'")
+    assert evaluate(w, "$('[data-do=toggleRail]').title === 'Auto-expand on hover'")
     fresh = app.Window()
     try:
         fresh.show()
@@ -3010,22 +3226,34 @@ def test_compact_pin_survives_hover_focus_navigation_and_restart(preference_wind
         perform(fresh, "$('[data-do=toggleRail]').focus()")
         QTest.keyClick(fresh.focusProxy(), Qt.Key.Key_Space)
         for _ in range(60):
-            if fresh.bridge.prefs.read()["sidebar"] == "pinned":
+            if fresh.bridge.prefs.read()["sidebar"] == "auto":
                 break
             pause(25)
         perform(fresh, "rail.dispatchEvent(new PointerEvent('pointerleave'))")
-        assert fresh.bridge.prefs.read()["sidebar"] == "pinned"
+        assert fresh.bridge.prefs.read()["sidebar"] == "auto"
         assert evaluate(
             fresh,
-            """rail.classList.contains('expanded') &&
+            """!rail.classList.contains('expanded') &&
             document.activeElement === $('[data-do=toggleRail]') &&
             document.activeElement.title === 'Icons only' &&
             document.activeElement.getAttribute('aria-pressed') === 'false'""",
         )
-        perform(fresh, "navigate(10); setPref('sidebar','auto')")
-        assert fresh.bridge.prefs.read()["sidebar"] == "auto"
+        perform(fresh, "navigate(10)")
+        assert evaluate(fresh, "$('[data-pref=sidebar]').value === 'auto'")
     finally:
         fresh.close()
+
+    reopened = app.Window()
+    try:
+        reopened.show()
+        ready(reopened)
+        resize_viewport(reopened, 1280, 720)
+        assert evaluate(reopened, "displayPref('sidebar') === 'auto' && !railPinned")
+        for event, expected in [("enter", True), ("leave", False)]:
+            perform(reopened, f"rail.dispatchEvent(new PointerEvent('pointer{event}'))")
+            assert evaluate(reopened, "rail.classList.contains('expanded')") == expected
+    finally:
+        reopened.close()
 
 
 def test_sidebar_pin_rolls_back_and_follows_latest_intent(
@@ -3264,6 +3492,29 @@ def test_chart_tracks_the_frame_during_rail_and_series_changes(preference_window
             });
         })()""",
     )
+
+
+def test_rail_resize_keeps_chart_legend_when_series_do_not_change(preference_window):
+    w = preference_window
+    resize_viewport(w, 1366, 768)
+    perform(
+        w,
+        "setPref('motion','reduced'); navigate(2); window.priorLegend=$('.legend span')",
+    )
+    for mode in ("pinned", "auto"):
+        perform(w, f"setPref('sidebar','{mode}')")
+        deadline = time.monotonic() + 3
+        while not evaluate(
+            w,
+            "$('#chart figure svg').viewBox.baseVal.width === $('#chart figure').clientWidth",
+        ):
+            assert time.monotonic() < deadline
+            pause(15)
+        assert evaluate(
+            w,
+            """priorLegend.isConnected && $('.legend span') === priorLegend &&
+                $('.legend .currentCase').textContent === t(chosen)""",
+        )
 
 
 def test_sort_and_drawer_never_cross_the_resting_edge(preference_window):

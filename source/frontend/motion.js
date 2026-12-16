@@ -10,27 +10,45 @@ const motion = (() => {
   const root = document.documentElement;
   root.toggleAttribute("data-lean", navigator.hardwareConcurrency <= 2);
   const grid = $("#workspace");
-  let attempts = 0, slidesMeasured = 0, slowSlides = 0;
-  grid.addEventListener("transitionstart", (event) => {
-    if (event.target !== grid || event.propertyName !== "grid-template-columns" ||
-        root.hasAttribute("data-lean") || slidesMeasured >= 3 || attempts >= 6 ||
-        reducedMotion.matches || document.hidden) return;
-    const slide = grid.getAnimations().find(a => a.transitionProperty === event.propertyName);
-    if (!slide) return;
-    attempts++;
-    let last = 0, slow = 0;
-    function inspect(now) {
-      if (document.hidden || reducedMotion.matches) return;
-      if (last && now - last > 40) slow++;
-      last = now;
-      if (slide.playState === "running") return requestAnimationFrame(inspect);
-      if (slide.playState !== "finished") return;
-      slidesMeasured++;
-      if (slow >= 3) slowSlides++;
-      if (slowSlides >= 2 && !grid.getAnimations().some(a => a.transitionProperty === event.propertyName))
-        root.setAttribute("data-lean", "");
+  let attempts = 0, slidesMeasured = 0, slowSlides = 0, railSample;
+  const isRailTransition = (event) =>
+    event.target === grid && event.propertyName === "grid-template-columns";
+  function stopRailSample() {
+    const sample = railSample;
+    if (sample) {
+      cancelAnimationFrame(sample.frame);
+      railSample = null;
     }
-    requestAnimationFrame(inspect);
+    return sample;
+  }
+  grid.addEventListener("transitionstart", (event) => {
+    if (!isRailTransition(event) || root.hasAttribute("data-lean") ||
+        slidesMeasured >= 3 || attempts >= 6 || reducedMotion.matches || document.hidden) return;
+    attempts++;
+    stopRailSample();
+    const sample = railSample = { frame: 0, last: 0, slow: 0 };
+    // Read frame timestamps, not Animation.playState. Reading the animation
+    // inside rAF forces its live grid style/layout before paint.
+    function inspect(now) {
+      if (railSample !== sample) return;
+      if (document.hidden || reducedMotion.matches) return stopRailSample();
+      if (sample.last && now - sample.last > 40) sample.slow++;
+      sample.last = now;
+      sample.frame = requestAnimationFrame(inspect);
+    }
+    sample.frame = requestAnimationFrame(inspect);
+  });
+  grid.addEventListener("transitioncancel", (event) => {
+    if (isRailTransition(event)) stopRailSample();
+  });
+  grid.addEventListener("transitionend", (event) => {
+    if (!isRailTransition(event)) return;
+    const sample = stopRailSample();
+    if (!sample || document.hidden || reducedMotion.matches) return;
+    if (sample.last && event.timeStamp - sample.last > 40) sample.slow++;
+    slidesMeasured++;
+    if (sample.slow >= 3) slowSlides++;
+    if (slowSlides >= 2) root.setAttribute("data-lean", "");
   });
 
   function stop(keepMarker = false) {
@@ -68,6 +86,7 @@ const motion = (() => {
     }
   }
   function interrupt() {
+    stopRailSample();
     stop();
     queue("pointer", null);
     if (frame) {
@@ -248,14 +267,18 @@ const motion = (() => {
       case 5:
         register(entering);
         break;
-      case 2: {
-        const chosen = $("main .segment .active");
-        if (!entering && chosen?.dataset.arg === layout.active) return;
-        const index = [...document.querySelectorAll("main .segment button")].indexOf(chosen);
-        trace($("#chart"), 40, entering ? -1 : index);
-        if (index >= 0) column(index + 2, "scenario", 6, 125);
+      case 2:
+        if (entering) trace($("#chart"), 40);
+        else if ($("main .segment .active")?.dataset.arg === layout.active) return;
+        // The figures and curves are shared. Carry the tab selection down
+        // through two small marks, without dimming or retracing the data.
+        play($(".legend .currentCase b"), "scenario-key", [
+          { transform: "scaleX(.25)", opacity: .55 }, {},
+        ], 210, 65);
+        play($(".scenarioSheet + .table .currentCase .sort"), "scenario", [
+          { transform: "scaleX(.15)", opacity: .45 }, {},
+        ], 245, 125, "::before");
         break;
-      }
       case 4:
         arrive($(".documentTools"), "document", 0, direction * 10, 55);
         arrive($(".documentFindings h2"), "source", -17, 0, 90);
@@ -325,16 +348,9 @@ const motion = (() => {
     ], 355, delay);
   }
 
-  function trace(chart, delay, selected = -1) {
+  function trace(chart, delay) {
     if (!chart) return;
     each(".trend", 3, (line, i) => {
-      if (selected !== -1 && i !== selected) return;
-      // Switching scenarios leaves all curves in place. Re-tracing the active
-      // curve from zero temporarily concealed the values under the pointer.
-      if (selected !== -1) {
-        reveal(line, "trace", 0);
-        return;
-      }
       const wait = delay + i * 58;
       play(line, "trace", [
         { strokeDasharray: "1 1", strokeDashoffset: "1" },

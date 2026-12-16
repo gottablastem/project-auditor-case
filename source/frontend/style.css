@@ -170,20 +170,32 @@ select option {
   body:not(.viewing) main, body:not(.viewing) .brief, .table { contain: layout style; }
 }
 @media (width > 1150px) and (prefers-reduced-motion: no-preference) {
-  #workspace { transition: grid-template-columns 245ms cubic-bezier(.3, 0, .2, 1); }
-  #workspace:has(> #rail.expanded) { transition-duration: 315ms; }
+  /* One reversible curve for the grid edge and its miniature in the toolbar. */
+  #workspace { --slide: 310ms cubic-bezier(.33, .27, .61, .98); }
+  #workspace { transition: grid-template-columns var(--slide); }
+  .top [data-do="toggleRail"] .divider { transition: transform var(--slide); }
 }
 /* Keep the same grid edge on slower devices. Animating a separate width
    moved the worksheet a full track before the menu had caught up. */
 @media (width > 1150px) and (prefers-reduced-motion: no-preference) {
   :root[data-lean] #workspace, :root[data-lean] #workspace:has(> #rail.expanded) {
-    transition: grid-template-columns 290ms cubic-bezier(.27, .12, .43, .98);
+    --slide: 290ms cubic-bezier(.27, .12, .43, .98);
   }
   /* Let the sliding edge reveal labels instead of compositing each one. */
   :root[data-lean] #rail .navGroup::before,
   :root[data-lean] #rail button span,
   :root[data-lean] #rail .navGroup .navLabel,
   :root[data-lean] #rail .openCount { transition: none; }
+}
+/* Slow renderers only need to paint letters when there is room to read them.
+   The sidebar buttons, focus outlines, and active rule always stay live. */
+@media (width > 1150px) and (prefers-reduced-motion: no-preference) {
+  :root[data-lean] #rail .sections { container: sidebar / inline-size; }
+  @container sidebar (width < 155px) {
+    :root[data-lean]:not([data-less-motion]) #rail.expanded :is(button span, .navLabel, .openCount) {
+      visibility: hidden;
+    }
+  }
 }
 :root[data-lean] dialog::backdrop { animation: none; }
 #workspace > header {
@@ -275,6 +287,7 @@ select option {
 }
 .top [data-do="toggleRail"] .icon, #rail .icon { width: 19px; height: 19px; }
 .top [data-do="toggleRail"][aria-pressed=true] { color: var(--accent); background: var(--field); }
+.top [data-do="toggleRail"][aria-expanded=true] .divider { transform: translateX(4px); }
 #rail {
   position: sticky;
   top: var(--header-height);
@@ -384,13 +397,14 @@ select option {
   #rail button span, #rail .navLabel, #rail .openCount {
     transition: opacity 100ms ease;
   }
-  #rail .navGroup:nth-child(2) { --reveal: 100ms; }
-  #rail .navGroup:nth-child(3) { --reveal: 120ms; }
-  #rail .navGroup:nth-child(4) { --reveal: 140ms; }
+  /* Shape the stagger with easing instead of waiting on delays. Re-entering
+     during collapse then resumes at the current opacity, even on a short pass. */
+  #rail .navGroup:nth-child(2) { --reveal: 250ms; }
+  #rail .navGroup:nth-child(3) { --reveal: 275ms; }
+  #rail .navGroup:nth-child(4) { --reveal: 300ms; }
   #rail.expanded button span, #rail.expanded .navLabel, #rail.expanded .openCount {
-    transition-duration: 165ms;
-    transition-delay: var(--reveal, 80ms);
-    transition-timing-function: var(--ease-out);
+    transition-duration: var(--reveal, 225ms);
+    transition-timing-function: cubic-bezier(.52, 0, .33, 1);
   }
 }
 @media (max-height: 767px) {
@@ -2043,6 +2057,22 @@ dialog form > .sectionbar { gap: 8px; }
 .taskSheet .item .badge { margin-left: 0; white-space: normal; text-align: left; }
 .taskSheet .item::after { margin-left: auto; }
 .scenarioSheet { grid-template-columns: minmax(0, 1.19fr) minmax(0, 1fr); margin: 22px 0 30px; }
+[data-do="scenario"], .scenarioSheet .sectionbar h2 { display: grid; align-items: center; }
+[data-case-label] { grid-area: 1 / 1; }
+[data-case-label][aria-hidden] { visibility: hidden; }
+.scenarioSheet .legend .currentCase,
+.scenarioSheet + .table th.currentCase { color: var(--fg); }
+.scenarioSheet .legend .currentCase b { transform-origin: left; }
+.scenarioSheet .trend { stroke-width: 2; }
+.scenarioSheet .trend.currentCase { stroke-width: 3; }
+.scenarioSheet + .table .currentCase .sort::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 -8px;
+  height: var(--selection-stroke);
+  background: var(--accent);
+  transform-origin: right;
+}
 .scenarioSheet #chart:not(.expanded) { height: 100%; }
 .scenarioSheet #chart:not(.expanded) figure { flex: 1 1 190px; }
 .scenarioSheet .sectionbar { margin: 0; justify-content: space-between; }
@@ -2277,3 +2307,22 @@ main:has(> .preferences) { padding-block-end: 20px; }
   font-size: 13px;
 }
 #operation button { min-height: 36px; }
+@media (width > 1150px) and (prefers-reduced-motion: no-preference) {
+  /* Make the first movement as cheap as the next one. Keep only the sheet's
+     top-level boundaries ready, not individual table rows or the full-screen plot. */
+  :root:not([data-less-motion]) body:not(.viewing) #workspace main > :nth-child(-n+5),
+  :root:not([data-less-motion]) #workspace > header,
+  :root:not([data-less-motion]) #workspace #rail,
+  :root:not([data-less-motion]) #workspace #rail .sections { will-change: transform; }
+}
+@media (width > 1150px) {
+  #workspace { background: var(--surface); }
+  #workspace main { background: transparent; }
+  /* Reserve the same work area with the rail open and closed. Slide its
+     center with the grid instead of reflowing every label, cell and chart. */
+  #workspace main, #workspace .top {
+    --sheet: min(var(--content), 100cqw - var(--rail-wide) - clamp(32px, 3.4vw, 72px));
+    --margin: round(nearest, max(0px, (100% - var(--sheet)) / 2), 1px);
+    padding-inline-end: max(0px, 100% - var(--sheet) - var(--margin));
+  }
+}

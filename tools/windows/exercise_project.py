@@ -75,7 +75,7 @@ def toggle(w, restart):
         evaluate(w, "$('[data-do=toggleRail]').click()")
         wait(
             w,
-            """!savingPref && displayPref('sidebar')==='pinned' &&
+            """!savingPref && displayPref('sidebar')==='auto' && !railPinned &&
             $('[data-do=toggleRail]').getAttribute('aria-pressed')==='false'""",
         )
 

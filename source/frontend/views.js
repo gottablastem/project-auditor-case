@@ -251,9 +251,25 @@ function audit() {
     "</summary>" + table(state.months) + "</details>"
   );
 }
+// Keep every localized title on the same grid track. Only the current title
+// is visible and announced, but the controls always fit the longest case.
+function scenarioLabel(prefix) {
+  return Object.keys(state.models).map((name) =>
+    '<span data-case-label="' + esc(name) + '"' +
+    (name === chosen ? "" : ' aria-hidden="true"') + '>' +
+    esc(prefix + " · " + t(name)) + "</span>",
+  ).join("");
+}
+
+function markScenario() {
+  const index = Object.keys(state.models).indexOf(chosen);
+  for (const selector of ["#chart .legend span", "#chart .trend", ".scenarioSheet + .table th:not(:first-child)"]) {
+    document.querySelectorAll(selector).forEach((item, i) =>
+      item.classList.toggle("currentCase", i === index));
+  }
+}
+
 function selectScenario(button) {
-  // All cases share the plot and summary. Keep the existing sort, column
-  // widths and scroll positions; only the monthly figures change data sets.
   const layout = motion.measure();
   chosen = button.dataset.arg;
   const model = state.models[chosen];
@@ -261,11 +277,30 @@ function selectScenario(button) {
     tab.classList.toggle("active", tab === button);
     tab.setAttribute("aria-pressed", tab === button);
   }
-  $("main [data-do=scenario]").textContent = L("Edit", "Изменить") + " · " + t(chosen);
-  $(".scenarioSheet > section:last-child").innerHTML = sensitivityPanel(model);
-  const monthly = $("main details table");
-  monthly.querySelector("[aria-sort]")?.removeAttribute("aria-sort");
-  monthly.tBodies[0].innerHTML = tableRows(model.months, Object.keys(model.months[0]));
+  for (const label of document.querySelectorAll("[data-case-label]")) {
+    if (label.dataset.caseLabel === chosen) label.removeAttribute("aria-hidden");
+    else label.setAttribute("aria-hidden", "true");
+  }
+  markScenario();
+  $("#caseImpact").innerHTML = sensitivityBars(model);
+  // Don't format a hidden multi-year forecast on every click. Opening the
+  // disclosure consumes only the latest case, preserving the table headers.
+  const monthly = $("main details");
+  const summary = monthly.querySelector("summary");
+  function fillMonths() {
+    summary.onclick = monthly.ontoggle = null;
+    monthly.querySelector("[aria-sort]")?.removeAttribute("aria-sort");
+    monthly.querySelector("tbody").innerHTML = tableRows(model.months, Object.keys(model.months[0]));
+  }
+  if (monthly.open) fillMonths();
+  else {
+    // A native click (including keyboard activation) runs before the first
+    // open frame. The later toggle also covers programmatic disclosure.
+    summary.onclick = fillMonths;
+    monthly.ontoggle = () => {
+      if (monthly.open && monthly.isConnected) fillMonths();
+    };
+  }
   motion.render(layout);
 }
 function scenarios() {
@@ -279,7 +314,8 @@ function scenarios() {
       driver,
     ) +
     group("case", Object.keys(models), chosen) +
-    btn("scenario", L("Edit", "Изменить") + " · " + t(chosen), "", "primary") +
+    '<button type="button" class="primary" data-do="scenario">' +
+    scenarioLabel(L("Edit", "Изменить")) + "</button>" +
     '</div><div class="scenarioSheet"><section id="chart"></section>' +
     '<section>' + sensitivityPanel(m) + '</section></div>' +
     table(

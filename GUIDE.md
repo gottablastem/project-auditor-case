@@ -4,7 +4,7 @@
 
 This guide follows the [current source](README.md#run-the-latest-source-instead). The examples use the synthetic **Team Workspace** project and USD. Use the built-in sample for the full review. Importing the project JSON alone loads the plan without the sample’s actuals, brief or risk register.
 
-**Navigation.** Select **Icons only** at the top left to keep the sidebar compact. Select **Expand menu** on the same button to keep it open. The app remembers your choice. To open the sidebar on hover or keyboard focus, choose **Settings → Appearance → Sidebar → Auto-expand**. In a narrow window, use **Sections** instead.
+**Navigation.** Hover over the sidebar or tab to a section to see its name. The page moves aside as the menu opens. Select **Icons only** at the top left to keep it compact. Select the same button again to restore **Auto-expand**. For a permanently open menu, choose **Settings → Appearance → Sidebar → Always open**. The app remembers your choice. In a narrow window, use **Sections** instead.
 
 ## 1. Bring in a plan
 

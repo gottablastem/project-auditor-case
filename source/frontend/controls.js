@@ -204,7 +204,20 @@ function editor(op) {
     op,
   );
 }
+function openSection(i, scope) {
+  // A second click on the same chapter returns to its top without
+  // rebuilding the current chart, table sort, inspector or in-flight cue.
+  if (Number(i) === page && !scope && filter === "All" &&
+      !document.body.classList.contains("viewing")) window.scrollTo(0, 0);
+  else navigate(i, scope);
+  const title = $("main h1");
+  title.tabIndex = -1;
+  title.focus({preventScroll: true});
+}
 function navigate(i, scope = "All") {
+  // Read before changing the sheet. Calling scrollTo even at the top
+  // otherwise forces the new page to lay out midway through its entrance.
+  const resetScroll = window.scrollY !== 0 || window.scrollX !== 0;
   page = Number(i);
   filter = scope;
   if (page === 3 && scope === "Critical") {
@@ -214,7 +227,7 @@ function navigate(i, scope = "All") {
     residual = false;
   }
   render();
-  window.scrollTo(0, 0);
+  if (resetScroll) window.scrollTo(0, 0);
 }
 // A shorter risk list can move the matrix out of view on a narrow screen.
 function restoreRiskFocus(selector) {
@@ -264,7 +277,7 @@ rail.onpointerenter = (event) => {
   railHovered = true;
   revealRail(true);
 };
-rail.onpointerleave = (event) => {
+rail.onpointerleave = rail.onpointercancel = (event) => {
   if (event.pointerType === "touch" || displayPref("sidebar") !== "auto") return;
   railHovered = false;
   revealRail(!!rail.querySelector(":focus-visible"));
@@ -392,24 +405,21 @@ document.addEventListener("click", (e) => {
       navigate(arg);
       break;
     case "toggleRail":
-      setPref("sidebar", displayPref("sidebar") === "compact" ? "pinned" : "compact");
+      // "Always open" is an explicit Settings choice, not the opposite of locking icons.
+      setPref("sidebar", displayPref("sidebar") === "compact" ? "auto" : "compact");
       break;
     case "sectionMenu":
       dialog(L("Workspace sections", "Разделы проекта"), navigation(true));
       modal.classList.add("navigationSheet");
       break;
     case "settings":
-      navigate(10);
-      $("main h1").tabIndex = -1;
-      $("main h1").focus({preventScroll: true});
+      openSection(10);
       break;
     case "nav": {
       const fromSheet = !!b.closest(".sheetNav");
       if (!railHovered) revealRail(false);
       if (fromSheet) modal.close();
-      navigate(arg, b.dataset.scope);
-      $("main h1").tabIndex = -1;
-      $("main h1").focus({preventScroll: true});
+      openSection(arg, b.dataset.scope);
       break;
     }
     case "language":
@@ -613,8 +623,8 @@ document.addEventListener("click", (e) => {
                 '</span></label>'
               : ["xlsx", "html"].includes(arg)
               ? '<label class="privacyOption"><input type="checkbox" name="includeAssignees"><span>' +
-                L("Include task assignees and risk owners. Email masking stays on.",
-                  "Включить исполнителей и ответственных за риски. Скрытие email останется включённым.") +
+                L("Include task assignees and risk owners. Common email formats are masked.",
+                  "Включить исполнителей и ответственных за риски. Адреса в распространённых форматах будут скрыты.") +
                 '</span></label>'
               : "") +
             btn("export", L("Continue", "Продолжить"), arg, "primary"),

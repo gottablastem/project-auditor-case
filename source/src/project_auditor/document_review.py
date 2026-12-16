@@ -1,6 +1,6 @@
 import re
 from decimal import Decimal
-from io import BytesIO
+from io import BytesIO, StringIO
 
 from .currency import SYMBOLS
 from .files import check
@@ -18,6 +18,31 @@ sections = {
 }
 
 
+MAX_DOCUMENT_CHARS = 500_000
+
+
+def _bounded_text(parts):
+    """Preserve the old newline separators, including empty pages and cells."""
+    out = StringIO()
+    for pos, part in enumerate(parts):
+        if out.tell() + (pos > 0) + len(part) > MAX_DOCUMENT_CHARS:
+            raise ValueError("Text exceeds 500,000 characters.")
+        if pos:
+            out.write("\n")
+        out.write(part)
+    return out.getvalue()
+
+
+def _docx_text(doc):
+    # The review format lists body paragraphs before all table cells.
+    for paragraph in doc.paragraphs:
+        yield paragraph.text
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                yield cell.text
+
+
 def extract(name, data):
     ext = check(name, data)
     if ext == ".txt":
@@ -31,20 +56,16 @@ def extract(name, data):
         pdf = PdfReader(BytesIO(data))
         if len(pdf.pages) > 100:
             raise ValueError("Limit PDFs to 100 pages.")
-        text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+        text = _bounded_text(page.extract_text() or "" for page in pdf.pages)
     elif ext == ".docx":
         from docx import Document
 
-        doc = Document(BytesIO(data))
-        text = "\n".join(
-            [p.text for p in doc.paragraphs]
-            + [c.text for t in doc.tables for r in t.rows for c in r.cells]
-        )
+        text = _bounded_text(_docx_text(Document(BytesIO(data))))
     else:
         raise ValueError("Expected PDF, DOCX or TXT.")
     if not text.strip():
         raise ValueError("No readable text. Run OCR locally for scanned pages.")
-    if len(text) > 500000:
+    if len(text) > MAX_DOCUMENT_CHARS:
         raise ValueError("Text exceeds 500,000 characters.")
     return text
 

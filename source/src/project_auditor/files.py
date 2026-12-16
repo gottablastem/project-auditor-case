@@ -124,9 +124,19 @@ def export(
     return out.getvalue().encode("utf-8-sig")
 
 
+# Mask mailbox tokens, not just validated ASCII addresses. Keep Unicode marks,
+# punycode suffixes and alternate IDN dots together; leave surrounding prose.
+_MAIL_ATOM = r'[^\s<>()\[\]:;,"@\\]'
+_MAIL_LABEL = r"""[^\s<>()\[\]:;,!?'"@\\/.。．｡]"""
+# A standard mailbox local part is at most 64 bytes. Bounding the quoted
+# scan to 64 characters keeps searches local even in heavily quoted notes.
+_MAIL_ADDRESS = re.compile(
+    rf'(?:"(?:[^"\\\r\n]|\\.){{0,64}}+"|(?<!{_MAIL_ATOM}){_MAIL_ATOM}+)@'
+    rf"{_MAIL_LABEL}+(?:[.。．｡]{_MAIL_LABEL}+)+"
+)
+
+
 def redact(x):
-    return (
-        re.sub(r"[\w.+%-]+@[\w.-]+\.[a-zA-Z]{2,}", "[redacted]", x)
-        if isinstance(x, str) and "@" in x
-        else x
-    )
+    if not isinstance(x, str) or "@" not in x:
+        return x
+    return _MAIL_ADDRESS.sub("[redacted]", x)

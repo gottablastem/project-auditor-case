@@ -84,40 +84,43 @@ function mountChart() {
     };
     if (views.length > 1) el("nav").append(b);
   });
+  const legend = el(".legend");
+  const tabs = root.querySelectorAll("nav button");
   let lastMode, lastWidth, lastHeight;
   function draw() {
     const w = plot.clientWidth;
     let h = plot.clientHeight;
     if (!w || !h) return;
     if (w === lastWidth && h === lastHeight && mode === lastMode) return;
-    if (lastMode !== mode) motion.queue("pointer", null);
-    const restore = !tip.hidden && lastMode === mode && document.activeElement === plot;
+    const modeChanged = lastMode !== mode;
+    if (modeChanged) motion.queue("pointer", null);
+    const restore = !tip.hidden && !modeChanged && document.activeElement === plot;
     lastWidth = w;
     lastMode = mode;
     const v = views[mode],
       series = v.series,
       all = series.flatMap((s) => s.values);
-    root
-      .querySelectorAll("nav button")
-      .forEach((b, i) => b.setAttribute("aria-pressed", mode === i));
-    // A desktop rail can take 154 px from the workspace. Keep direct labels
-    // while it moves instead of inserting a legend at the end of the slide.
+    // A pure rail or window resize changes coordinates, not the series list.
+    // Avoid invalidating the legend and forcing a second synchronous layout.
     const direct = page === 0 && mode === 0 && (w >= 530 || (innerWidth > 1150 && w >= 420));
-    el(".legend").hidden = direct;
-    el(".legend").replaceChildren();
-    series.forEach((s, i) => {
-      const span = document.createElement("span"),
-        key = document.createElement("b");
-      if (page === 2 || mode !== 2) key.className = "keyline key" + i;
-      span.append(key, s.name);
-      el(".legend").append(span);
-    });
-    const unit = document.createElement("em");
-    unit.textContent = code;
-    el(".legend").append(unit);
-    // The legend changes the available height. Measure after mounting it so
-    // the first frame uses the final axes and the observer need not redraw.
-    h = plot.clientHeight;
+    if (modeChanged || legend.hidden !== direct) {
+      if (modeChanged) {
+        tabs.forEach((b, i) => b.setAttribute("aria-pressed", mode === i));
+        const items = series.map((s, i) => {
+          const span = document.createElement("span"),
+            key = document.createElement("b");
+          if (page === 2 || mode !== 2) key.className = "keyline key" + i;
+          span.append(key, s.name);
+          return span;
+        });
+        const unit = document.createElement("em");
+        unit.textContent = code;
+        legend.replaceChildren(...items, unit);
+      }
+      legend.hidden = direct;
+      // Changing the legend can change the available plot height.
+      h = plot.clientHeight;
+    }
     lastHeight = h;
     const lo = Math.min(0, ...all),
       hi = Math.max(0, ...all);
@@ -255,6 +258,7 @@ function mountChart() {
       '" height="' +
       (h - 20) +
       '" visibility="hidden"/>';
+    if (page === 2) markScenario();
     tip.hidden = true;
     if (restore) highlight(index);
   }
