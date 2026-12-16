@@ -42,7 +42,7 @@ jobs:
           mkdir candidate
           git -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD LICENSE source tools | tar -xf - -C candidate
           cd candidate
-          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_online.py').read_bytes()).hexdigest() != '33b1da1ec577666d5d3e92d695bd5f5f21990346367f2691d4f7b038ed234ddf')"
+          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_online.py').read_bytes()).hexdigest() != '3f4b5e147fae6ecc4ab7763e95fa09bb8b99176cdbde2410a0f34d134e3b1e6a')"
           python -I -B tools/windows/check_online.py
       - name: Retain only the tested online installer and its checksum
         if: success() && inputs.keep && github.ref == 'refs/heads/main'
@@ -50,7 +50,7 @@ jobs:
         with:
           name: setup-windows-2025
           path: |
-            candidate/checked/Project-Auditor-3.0.5-Windows-x64-Setup.exe
+            candidate/checked/Project-Auditor-3.0.6-Windows-x64-Setup.exe
             candidate/checked/SHA256SUMS
           if-no-files-found: error
           retention-days: 1

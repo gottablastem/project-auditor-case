@@ -17,9 +17,9 @@ from ctypes import wintypes as w
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TEST = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof305"
+TEST = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof306"
 TEMP = TEST / "downloads"
-VERSION = "3.0.5"
+VERSION = "3.0.6"
 SETUP = TEST / "out" / f"Project-Auditor-{VERSION}-Windows-x64-Online-Setup.exe"
 WHEEL = TEST / f"project_auditor-{VERSION}-py3-none-any.whl"
 STATUS = TEST / "steps.txt"
@@ -630,8 +630,11 @@ doc, stream = Document(), BytesIO()
 doc.add_paragraph('Synthetic test document')
 doc.save(stream)
 assert b'Synthetic test' in read_complex('.docx', stream.getvalue())
+demo = Workspace.pilot()
+report = desktop.briefing(demo, False)
+assert 'Decision' in ''.join(read_complex('.pdf', report).decode().split())
 key = secrets.token_urlsafe(24)
-data = seal(Workspace.pilot(), key)
+data = seal(demo, key)
 assert unseal(data, key).demo
 with Path(sys.argv[1]).open('xb') as f:
     f.write(data)

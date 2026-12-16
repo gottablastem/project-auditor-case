@@ -15,7 +15,7 @@ from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
-VERSION = "3.0.5"
+VERSION = "3.0.6"
 DIST = f"project_auditor-{VERSION}.dist-info"
 WHEEL = f"project_auditor-{VERSION}-py3-none-any.whl"
 MODULES = (

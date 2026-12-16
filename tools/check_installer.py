@@ -13,25 +13,25 @@ from pathlib import Path
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-WHEEL = "project_auditor-3.0.5-py3-none-any.whl"
-WHEEL_HASH = "90e51932a7fa741d7de14fc3ba4da7de0437ba41b6c533848f55061e687c8345"
+WHEEL = "project_auditor-3.0.6-py3-none-any.whl"
+WHEEL_HASH = "6a46d03e81dcacc164a08addf946c5c46555e8d1b66555f8c167a2c823dd9099"
 WINDOWS = sys.platform == "win32"
 NATIVE = ROOT / "tools/native"
-NAME = "Project-Auditor-3.0.5-" + (
+NAME = "Project-Auditor-3.0.6-" + (
     "Windows-x64-Python-Launcher.exe" if WINDOWS else "macOS-arm64.dmg"
 )
 # Changes to the installer or its notices require rechecking the recipe.
 INPUTS = {
-    "tools/build_wheel.py": "02e359d66b7fdec3591d0942f5d6e95ccedfd5912645a858a52c632ab686ea85",
+    "tools/build_wheel.py": "e167fb2b029973a1ede8a7e1e614adea7b13adac95cebf5b91b20feb9eb9a7a3",
     "LICENSE": "93929002e3868a5b2d0fe7975e6b9ed1d0297d70a574f779af8274d5780f6c5d",
     "source/frontend/fonts/OFL": "7805ccc507e6dc0c0796f1afa4f03ad413a9d302a30a24f8dbeb1aeef07a6c17",
     "source/frontend/project-auditor.ico": "caaa14e886ab3174a41b1e16fa86d1500dac31b70fc1e030e5baf95dba5dedb3",
     "source/frontend/project-auditor.png": "b0537e00ef0c884e6c895cad9020d4d27307e51f8022c45700d554ba2fc17c45",
-    "tools/build_native.py": "b39ccf85b741549642b555f156040b13f12c30a18f9f479e999f740a0352edd5",
-    "tools/native/prepare.py": "0b2532b2cd4fc83dea4472b7715e8d786b5ceb257e40d5aa1b612d14641b426d",
-    "tools/native/NOTICE.txt": "daffe4ba73713aa3eec22fc662b9f2ccb76fc1e7fbd07dbf32042283e20e936d",
-    "tools/native/windows.cs": "53a2cd1582b2e5b8ef54de0ac091301a3b8bdcc413915b811920c33917b3c847",
-    "tools/native/macos.m": "dba2701820ea611e2fa25dc03474d7982e331a9e0df41e989c1390f840b20de3",
+    "tools/build_native.py": "ded717e31f70107f843680452e471a68194c264711ece8571255794609590c58",
+    "tools/native/prepare.py": "171eec0aef09e45b73c612d5b44df0ee6cc17f6e2466c4abfeefc016cbdbb8aa",
+    "tools/native/NOTICE.txt": "f01c5d4e00092e6034b444edb2680768b22da7962d50f13d1ec7006be8089cf2",
+    "tools/native/windows.cs": "dc3a378497edb7807b7eb706d87a6c8f704e7aa015d33bf85ca722afdc456bf1",
+    "tools/native/macos.m": "da86b73d7fb315ee2a0b5bf7ad9b78dbb2dd63faad40fd0964e3b206681db96d",
 }
 
 
@@ -83,7 +83,7 @@ def wheel_for_setup(tmp):
     require(
         wheel.is_file()
         and not wheel.is_symlink()
-        and wheel.stat().st_size == 565067
+        and wheel.stat().st_size == 576069
         and digest(wheel.read_bytes()) == WHEEL_HASH,
         "Unexpected wheel",
     )
@@ -94,7 +94,7 @@ def wheel_for_setup(tmp):
         )
         for filename in archive.namelist():
             if (
-                filename.startswith("project_auditor-3.0.5.dist-info/")
+                filename.startswith("project_auditor-3.0.6.dist-info/")
                 or filename == "project_auditor/__main__.py"
             ):
                 continue

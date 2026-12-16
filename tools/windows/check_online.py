@@ -21,19 +21,19 @@ from contextlib import contextmanager
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VERSION = "3.0.5"
+VERSION = "3.0.6"
 INPUTS = {
-    "exercise_project.py": "e1f0c6fbe23f6eb730792ec1c47bd60f52e50342243996e4c57d28c3d5b9b135",
-    "../check_installer.py": "fb42e34b4cb439cbb1e278f721efb9c65fac5b7c2503d0ca8c4bc6cc7a9b9e20",
+    "exercise_project.py": "14eb02c8455a8c4ea5f72fc217d953241582296de17273a9695981e7322b3412",
+    "../check_installer.py": "52ca14caaca1e2e63b4a8b4ec0350afeafcd39986d9d167a5d594e9f5c9c0dc2",
     "setup.py": "19d9f1e3e687032ef2749c0c698019094ee39101a7e5d6429c150e309be557ad",
     "desktop.iss": "29597db440c018e6a987a54d7fc800578670697b5618539da2e06b33e723228a",
     "exercise_performance.py": "a841d0706bfbab333e9a82acec0018378c8a6e9d5429291a50aacbbce66752e0",
     "bootstrap.cs": "08484b215eb557544406639288a9afbc65118e96e45eec8282487638741f438d",
     "host.cs": "46429cc19b8937e588e6d2b18e31b06a3266a5caacbc0b93f72fffa64da7fdf9",
-    "bundle.py": "d6b8e919a09a7101750d094fc86d0aab1cf3b29ccb5dbc6a51c4e4d159a57419",
+    "bundle.py": "a4fa284e3cfb21c39ea1cf1672c32016e90a5afb2c554aebae08c6648e8bc300",
     "windows-inputs.json": "a061b0907b262bc01f5f7aeea5ac9b1cd1a51d4c820aef569d1da01dadf7db72",
     "verify_runtime.py": "baf2c829f16a9a82cb01f8b2a51e5eea8954c7feeb216f660283a2fc836c8bf6",
-    "exercise.py": "4e8ae4dbe68a67ef42ceb46a05bb4a251ace1c1f466be3bd9e1bbec727e31280",
+    "exercise.py": "bedea31bbca57589d0cdae009411089508c744aeb93c347e01989a9480c6530c",
 }
 EVENTS = {
     "basic-user": "No admin rights or Python commands on PATH",
@@ -50,7 +50,7 @@ EVENTS = {
     "maximized-icons": "Maximized window belongs to ProjectAuditor.exe with local Qt and Python; both icon handles present",
     "sample": "Installed ProjectAuditor.exe rendered the offline sample",
     "network-denied": "Installed interpreter denied outbound TCP by Windows (WSAEACCES)",
-    "parser-and-vault": "AppID, icon resolutions, pythonw DOCX worker and encrypted sample verified",
+    "parser-and-vault": "AppID, icon resolutions, pythonw DOCX and PDF imports and encrypted sample verified",
     "project-window": "Measured the editor and saved and reopened a synthetic CAPEX change",
     "single-toggle": "Single compact button persisted across two processes",
     "performance": "Measured 18 scenario interactions in the installed application",
@@ -428,7 +428,7 @@ def main():
         "Use only the manual workflow on a fresh public Windows runner",
     )
     recipe = verified_recipe()
-    test = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof305"
+    test = Path(os.environ["LOCALAPPDATA"]) / "AuditorSetupProof306"
     test.mkdir()
     (test / "disposable").write_text("windows-2025", encoding="ascii")
     wheel = recipe.wheel_for_setup(test)

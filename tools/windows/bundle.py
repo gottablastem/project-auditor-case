@@ -13,9 +13,9 @@ from pathlib import Path, PureWindowsPath
 
 HERE = Path(__file__).resolve().parent
 LOCK_SHA = "a061b0907b262bc01f5f7aeea5ac9b1cd1a51d4c820aef569d1da01dadf7db72"
-APP_VERSION = "3.0.5"
-APP_SHA = "90e51932a7fa741d7de14fc3ba4da7de0437ba41b6c533848f55061e687c8345"
-APP_SIZE = 565067
+APP_VERSION = "3.0.6"
+APP_SHA = "6a46d03e81dcacc164a08addf946c5c46555e8d1b66555f8c167a2c823dd9099"
+APP_SIZE = 576069
 PTH = b"python314.zip\r\n.\r\nsite-packages\r\n"
 
 # Imports in the shipped app plus the transitive PySide6 modules. The Windows
