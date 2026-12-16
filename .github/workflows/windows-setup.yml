@@ -42,7 +42,7 @@ jobs:
           mkdir candidate
           git -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD LICENSE source tools | tar -xf - -C candidate
           cd candidate
-          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_online.py').read_bytes()).hexdigest() != '3f4b5e147fae6ecc4ab7763e95fa09bb8b99176cdbde2410a0f34d134e3b1e6a')"
+          python -I -c "import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path('tools/windows/check_online.py').read_bytes()).hexdigest() != '39991d16f500ce5374b1d791d22cddce4edc2e3a5ebbcf00f5be7f09bd495f3f')"
           python -I -B tools/windows/check_online.py
       - name: Retain only the tested online installer and its checksum
         if: success() && inputs.keep && github.ref == 'refs/heads/main'

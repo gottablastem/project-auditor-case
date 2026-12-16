@@ -33,7 +33,7 @@ INPUTS = {
     "bundle.py": "a4fa284e3cfb21c39ea1cf1672c32016e90a5afb2c554aebae08c6648e8bc300",
     "windows-inputs.json": "a061b0907b262bc01f5f7aeea5ac9b1cd1a51d4c820aef569d1da01dadf7db72",
     "verify_runtime.py": "baf2c829f16a9a82cb01f8b2a51e5eea8954c7feeb216f660283a2fc836c8bf6",
-    "exercise.py": "bedea31bbca57589d0cdae009411089508c744aeb93c347e01989a9480c6530c",
+    "exercise.py": "b94100ba28f459a686dd0d3ea79916d847d2b8dfc39eed332c85f2125dc2686f",
 }
 EVENTS = {
     "basic-user": "No admin rights or Python commands on PATH",

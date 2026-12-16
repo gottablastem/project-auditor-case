@@ -356,6 +356,7 @@ class Wizard:
 def shortcut_check(program):
     # Confirm the target and AppUserModelID before letting the shell follow it.
     os.environ["PA_CHECK_TARGET"] = str(program)
+    os.environ["PA_CHECK_VERSION"] = VERSION + ".0"
     run(
         Path(os.environ["SystemRoot"])
         / "System32/WindowsPowerShell/v1.0/powershell.exe",
@@ -370,12 +371,13 @@ def shortcut_check(program):
         if ($shortcut.TargetPath -ne $env:PA_CHECK_TARGET -or $shortcut.Arguments) { exit 2 }
         $version = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($env:PA_CHECK_TARGET)
         if ($version.FileDescription -ne 'Project Auditor' -or $version.ProductName -ne 'Project Auditor') { exit 4 }
-        if ($version.FileMajorPart -ne 3 -or $version.FileMinorPart -ne 0 -or $version.FileBuildPart -ne 5) { exit 5 }
+        $parts = $version.FileMajorPart, $version.FileMinorPart, $version.FileBuildPart, $version.FilePrivatePart
+        if (($parts -join '.') -ne $env:PA_CHECK_VERSION) { exit 5 }
         $item = (New-Object -ComObject Shell.Application).NameSpace($dir).ParseName($name)
         if ($item.ExtendedProperty('System.AppUserModel.ID') -ne 'ProjectAuditor.Desktop') { exit 3 }
         """,
     )
-    del os.environ["PA_CHECK_TARGET"]
+    del os.environ["PA_CHECK_TARGET"], os.environ["PA_CHECK_VERSION"]
 
 
 def restrict(image, name):
@@ -712,7 +714,7 @@ if __name__ == "__main__":
             trace.tb_next is not None
             and trace.tb_next.tb_frame.f_code.co_filename == __file__
         ):
-            if trace.tb_next.tb_frame.f_code.co_name == "check":
+            if trace.tb_next.tb_frame.f_code.co_name in {"check", "run"}:
                 break
             trace = trace.tb_next
         step(f"failed-{type(exc).__name__}-{trace.tb_lineno}")
