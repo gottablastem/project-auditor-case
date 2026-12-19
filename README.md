@@ -5,11 +5,9 @@ Review budgets and compare forecasts with actual sales and costs in an offline d
 **[Download for Windows x64 · 3.0.6 online setup](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.6/Project-Auditor-3.0.6-Windows-x64-Setup.exe)** · [Release notes](https://github.com/gottablastem/project-auditor-case/releases/tag/v3.0.6) · [SHA-256](https://github.com/gottablastem/project-auditor-case/releases/download/v3.0.6/SHA256SUMS)<br>
 [Windows setup](#run-locally) · [macOS and Linux: run from source](#run-the-latest-source-instead) · [User guide](GUIDE.md) · [Data handling](#data-handling) · [Source](source/)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/revenue-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/revenue.png">
-  <img src="docs/screenshots/revenue.png" alt="Financial Audit compares the submitted revenue of $15,000 with the calculated $14,400.">
-</picture>
+![13-second Project Auditor demo: audit the overstated revenue target, trace the sales variance, and assign the finding to Finance.](docs/screenshots/project-auditor-demo.gif)
+
+[Static screenshot](docs/screenshots/revenue.png)
 
 ## The \$1,430 sales gap
 
